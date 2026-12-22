@@ -9,6 +9,7 @@ import { z } from 'zod';
 
 import { Button, Card, Input, Loading, Screen, Text } from '@/components/ui';
 import { submitScreening, uploadScreeningDoc } from '@/api/screening';
+import { SCREENING_ID_RETENTION, SCREENING_SUBMISSIONS_ENABLED } from '@/constants/screening';
 import { useMyScreening, useStartIdVerification, useSubmitScreening } from '@/hooks/useScreening';
 import { captureAccountCacheGuard } from '@/lib/accountCache';
 import { choosePhotoSource, notify } from '@/lib/dialog';
@@ -25,6 +26,8 @@ import {
 } from '@/utils/screeningForm';
 
 const DOB_RE = /^\d{4}-\d{2}-\d{2}$/;
+const CONSENT_TEXT =
+  'I consent to this background check and to storing my answers and ID photos under the terms above.';
 
 function ageOn(dob: string): number | null {
   if (!DOB_RE.test(dob)) return null;
@@ -79,7 +82,57 @@ interface DocAsset {
 
 export default function ScreeningScreen() {
   const { user } = useAuth();
+  if (!SCREENING_SUBMISSIONS_ENABLED) return <ScreeningStatus key={user?.id} />;
   return <ScreeningForm key={user?.id ?? 'signed-out'} />;
+}
+
+// A direct link in a release build must never mount the ID picker or the form.
+function ScreeningStatus() {
+  const router = useRouter();
+  const { data, isLoading, isError, isFetching, refetch } = useMyScreening();
+  if (isLoading) return <Loading label="Checking your screening status…" />;
+  const cleared = isScreeningCleared(data);
+  const expired =
+    data?.status === 'expired' ||
+    (data?.status === 'approved' && data.id_status === 'verified' && !cleared);
+  const headline = !data
+    ? 'No screening on file'
+    : expired
+      ? 'Your clearance has expired'
+      : data.status === 'draft'
+        ? 'Screening incomplete'
+        : screeningStatusCopy(data, cleared).headline;
+
+  return (
+    <Screen scroll contentContainerStyle={styles.page}>
+      <Text variant="heading">Adoption background check</Text>
+      <Card style={styles.statusCard}>
+        {isError ? (
+          <>
+            <Text variant="bodyStrong">Could not load your screening status</Text>
+            <Button title="Try again" loading={isFetching} onPress={() => void refetch()} />
+          </>
+        ) : (
+          <>
+            <Text variant="bodyStrong">{headline}</Text>
+            {cleared && data?.expires_at ? (
+              <Text variant="small" muted>
+                Valid until {new Date(data.expires_at).toLocaleDateString()}
+              </Text>
+            ) : null}
+          </>
+        )}
+      </Card>
+      <Text variant="body">
+        New background checks and renewals are paused. You can still request an adoption with a
+        current clearance.
+      </Text>
+      <Text variant="small" muted>
+        Contact support if you have questions about an existing check. Never email your ID.
+      </Text>
+      <Button title="Get support" variant="outline" onPress={() => router.push('/support')} />
+    </Screen>
+  );
 }
 
 function ScreeningForm() {
@@ -525,8 +578,8 @@ function ScreeningForm() {
 
       <Text variant="bodyStrong">ID documents</Text>
       <Text variant="small" muted>
-        A front and back photo of a government ID. A reviewer checks it against your name and date
-        of birth. Stored privately and never shown to listers.
+        At least one photo of a government ID is required. A reviewer checks your name and date of
+        birth. The photos stay private and are never shown to listers.
       </Text>
       {docsOnFile > 0 && docs.length === 0 ? (
         <Text variant="small" muted>
@@ -593,6 +646,9 @@ function ScreeningForm() {
           </View>
         )}
       />
+      <Text variant="small" muted>
+        {SCREENING_ID_RETENTION} We keep your answers and the decision while your account is active.
+      </Text>
       <Controller
         control={control}
         name="consent"
@@ -600,13 +656,9 @@ function ScreeningForm() {
           <View>
             <View style={styles.switchRow}>
               <Text variant="body" style={styles.switchLabel}>
-                I consent to this background check and to storing my details for 12 months
+                {CONSENT_TEXT}
               </Text>
-              <Switch
-                accessibilityLabel="I consent to this background check and to storing my details for 12 months"
-                value={value}
-                onValueChange={onChange}
-              />
+              <Switch accessibilityLabel={CONSENT_TEXT} value={value} onValueChange={onChange} />
             </View>
             {errors.consent?.message ? (
               <Text variant="small" color={colors.danger}>
@@ -626,8 +678,8 @@ function ScreeningForm() {
         style={styles.submit}
       />
       <Text variant="caption" muted center>
-        Screenings are valid for 12 months. You can delete your account anytime in Settings — your
-        screening and ID documents are removed with it.
+        Clearance lasts 12 months. Deleting your account in Settings removes screening records and
+        any remaining ID photos from active systems.
       </Text>
     </Screen>
   );

@@ -67,6 +67,15 @@ function renderMap(children: ReactNode) {
 
 const wrapperEl = () => document.querySelector(WRAPPER) as HTMLElement;
 
+test('OSM receives the site origin without a path or query string', () => {
+  const layer = jest.spyOn(L, 'tileLayer');
+  renderMap(null);
+  expect(layer).toHaveBeenCalledWith(
+    'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    expect.objectContaining({ referrerPolicy: 'strict-origin' }),
+  );
+});
+
 describe('web Marker', () => {
   it('creates exactly one Leaflet marker inside one map', () => {
     renderMap(<Marker coordinate={SF} />);

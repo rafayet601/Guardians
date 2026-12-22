@@ -8,6 +8,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PressableScale } from '@/components/PressableScale';
 import { StatusPill } from '@/components/StatusPill';
 import { Avatar, Button, Card, EmptyState, Loading, Screen, Text } from '@/components/ui';
+import { SHOW_DEMO_CONTENT } from '@/constants/demo';
+import { SCREENING_SUBMISSIONS_ENABLED } from '@/constants/screening';
 import { AI_FEATURES } from '@/constants/ai';
 import { isClaimStale } from '@/constants/status';
 import { useAllBadges, useUserBadges } from '@/hooks/useGamification';
@@ -166,14 +168,18 @@ export default function ProfileScreen() {
         <Card style={styles.kibbleCard}>
           <View style={styles.kibbleInfo}>
             <Text variant="caption" muted>
-              SPENDABLE KIBBLE
+              {SHOW_DEMO_CONTENT ? 'SPENDABLE KIBBLE' : 'KIBBLE EARNED'}
             </Text>
             <KibbleBalance balance={profile.kibble_balance} />
             <Text variant="caption" muted>
-              Redeem for brand perks — your rank stays put.
+              {SHOW_DEMO_CONTENT
+                ? 'Redeem for brand perks — your rank stays put.'
+                : 'Earn Kibble by helping cats in your community.'}
             </Text>
           </View>
-          <Button title="Redeem" size="sm" onPress={() => router.push('/rewards')} />
+          {SHOW_DEMO_CONTENT && (
+            <Button title="Redeem" size="sm" onPress={() => router.push('/rewards')} />
+          )}
         </Card>
       </Animated.View>
 
@@ -260,9 +266,11 @@ export default function ProfileScreen() {
                   ? '⏳ Submitted — ID review pending'
                   : screening?.status === 'needs_review'
                     ? '👀 Needs a quick manual review'
-                    : screening?.status === 'rejected'
-                      ? '❌ Not approved — tap to re-apply'
-                      : '🔍 Get screened to adopt'}
+                    : !SCREENING_SUBMISSIONS_ENABLED
+                      ? 'New background checks are paused'
+                      : screening?.status === 'rejected'
+                        ? '❌ Not approved — tap to re-apply'
+                        : '🔍 Get screened to adopt'}
             </Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />

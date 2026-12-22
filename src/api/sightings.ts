@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { isHiddenDemo } from '@/utils/demoSightings';
 import type {
   AdoptionInterest,
   CatStatus,
@@ -39,7 +40,7 @@ export async function getNearby(params: NearbyParams): Promise<NearbySighting[]>
     p_limit: params.limit ?? 200,
   });
   if (error) throw error;
-  return (data ?? []) as NearbySighting[];
+  return ((data ?? []) as NearbySighting[]).filter((row) => !isHiddenDemo(row.id));
 }
 
 export interface FeedPage {
@@ -67,10 +68,12 @@ export async function getFeed(
   if (error) throw error;
   const items = (data ?? []) as unknown as Sighting[];
   const nextCursor = items.length === limit ? items[items.length - 1].created_at : null;
-  return { items, nextCursor };
+  // Advance past the last server row even when a demo is filtered out.
+  return { items: items.filter((row) => !isHiddenDemo(row.id)), nextCursor };
 }
 
 export async function getSighting(id: string): Promise<Sighting> {
+  if (isHiddenDemo(id)) throw new Error('This report is unavailable.');
   // Routed through a SECURITY DEFINER RPC so coordinates (and address) are
   // precise only for the reporter / assigned guardian, coarsened (~110m) for
   // everyone else. Returns an `is_precise` flag for the UI. (migration 0009)
@@ -86,7 +89,7 @@ export async function getMySightings(userId: string): Promise<Sighting[]> {
     .eq('reporter_id', userId)
     .order('created_at', { ascending: false });
   if (error) throw error;
-  return (data ?? []) as unknown as Sighting[];
+  return ((data ?? []) as unknown as Sighting[]).filter((row) => !isHiddenDemo(row.id));
 }
 
 /** Active reports AND claimed rescues. Keep the same coordinate-free list projection. */
@@ -98,7 +101,7 @@ export async function getMyActivity(userId: string): Promise<Sighting[]> {
     .in('status', ['spotted', 'claimed', 'in_rescue', 'safe', 'available'])
     .order('updated_at', { ascending: false });
   if (error) throw error;
-  return (data ?? []) as unknown as Sighting[];
+  return ((data ?? []) as unknown as Sighting[]).filter((row) => !isHiddenDemo(row.id));
 }
 
 /**
@@ -113,7 +116,7 @@ export async function getMyRescues(userId: string): Promise<Sighting[]> {
     .neq('status', 'archived')
     .order('claimed_at', { ascending: false });
   if (error) throw error;
-  return (data ?? []) as unknown as Sighting[];
+  return ((data ?? []) as unknown as Sighting[]).filter((row) => !isHiddenDemo(row.id));
 }
 
 export interface CreateSightingInput {

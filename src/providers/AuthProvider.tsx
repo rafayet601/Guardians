@@ -87,7 +87,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           password,
           options: {
             data: { username, full_name: fullName ?? null },
-            emailRedirectTo: Linking.createURL('/confirm'),
+            // Expo adds the slashes. A leading slash would yield guardians:///confirm.
+            emailRedirectTo: Linking.createURL('confirm'),
           },
         });
         if (error) throw error;
@@ -109,13 +110,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const { error } = await supabase.auth.resend({
           type: 'signup',
           email: email.trim(),
-          options: { emailRedirectTo: Linking.createURL('/confirm') },
+          options: { emailRedirectTo: Linking.createURL('confirm') },
         });
         if (error) throw error;
       },
       async resetPassword(email) {
         const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-          redirectTo: Linking.createURL('/reset'),
+          redirectTo: Linking.createURL('reset'),
         });
         if (error) throw error;
       },

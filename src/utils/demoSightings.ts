@@ -1,3 +1,4 @@
+import { SHOW_DEMO_CONTENT } from '@/constants/demo';
 import type { Sighting } from '@/types/models';
 
 // Stable IDs shared with supabase/seed.sql and verified against the existing
@@ -10,6 +11,10 @@ const DEMO_PHOTOS: ReadonlyMap<string, number> = new Map([
   ['2f1d2c0e-62fb-4a1f-b664-6cd1aac146bb', require('../../assets/demo-cats/calico.jpg')],
   ['7e25f8ed-a436-46c2-8bb7-8f369602dd9d', require('../../assets/demo-cats/tuxedo.jpg')],
 ]);
+
+export function isHiddenDemo(id: string): boolean {
+  return !SHOW_DEMO_CONTENT && DEMO_PHOTOS.has(id.toLowerCase());
+}
 
 export function getDemoSightingPhoto(
   sighting: Pick<Sighting, 'id' | 'reporter_id'>,

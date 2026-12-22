@@ -1,12 +1,37 @@
 # Temporary dependency mitigations
 
+## Expo SDK 57 build dependencies
+
+The lockfile updates `cross-spawn` to 7.1.2 and `ws` to 7.5.16 and 8.23.4
+within the ranges used by Expo and React Native. Keep both `ws` major versions
+when updating the lockfile.
+
+The iOS build chain uses `xcode` → `simple-plist` → `plist`. The
+`simple-plist` 1.3.1 dependency range stops at major 3, below the release
+that fixes [GHSA-rwwr-mcmf-whxp](https://github.com/advisories/GHSA-rwwr-mcmf-whxp).
+An override scoped to `simple-plist` selects `plist` 5.2.2. It uses the
+project's Node 22.13+ support for loading ES modules from CommonJS. Remove
+the override once the parent accepts a patched version. After any change,
+check the two XML operations used by `simple-plist` and rerun the SDK checks.
+
+```sh
+node -e "const p = require('simple-plist'), v = { CFBundleName: 'Guardians', Flag: true }; require('node:assert/strict').deepEqual(p.parse(p.stringify(v)), v)"
+npx expo config --type introspect
+npm run audit:production
+```
+
+The production audit still reports four moderate findings from the `glob`
+13 and `minimatch` 10 dependency tree, including Expo and its fingerprint
+package. Recheck them at each SDK update. The audit gate and exceptions
+remain unchanged.
+
 ## node-forge (resolved upstream)
 
 From October 2 to November 15, 2026 this repository carried a checksum-verified
 backport for GHSA-86w9-cpqp-85rv, because node-forge 1.4.0 was the latest
 release and had no fix. node-forge 1.4.3 fixes that advisory and the later ones
 affecting 1.4.2 and earlier, and it sits inside the `^1.3.3` range Expo SDK 57
-asks for. The lockfile now resolves 1.4.3, and the backport, its postinstall
+asks for. The lockfile now resolves 1.4.5, and the backport, its postinstall
 step and its audit exception have been removed.
 
 `scripts/check-node-forge.cjs` keeps the regression without patching anything.

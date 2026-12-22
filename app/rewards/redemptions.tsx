@@ -1,3 +1,5 @@
+import { SHOW_DEMO_CONTENT } from '@/constants/demo';
+import { Redirect } from 'expo-router';
 import { FlatList, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated';
 
@@ -17,6 +19,10 @@ const STATUS_STYLE: Record<RewardRedemption['status'], { label: string; fg: stri
   };
 
 export default function RedemptionsScreen() {
+  return SHOW_DEMO_CONTENT ? <MarketplaceContent /> : <Redirect href="/profile" />;
+}
+
+function MarketplaceContent() {
   const { data: redemptions, isLoading } = useMyRedemptions();
 
   const reduced = useReducedMotion() ?? false;

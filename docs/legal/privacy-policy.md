@@ -1,6 +1,6 @@
 # Guardians — Privacy Policy
 
-_Last updated: 2026-10-05_
+_Last updated: 2026-12-22_
 
 Guardians ("we", "us", the "app") helps a community rescue feral and lost cats by
 letting people report sightings on a map, claim and complete rescues, and place
@@ -57,15 +57,18 @@ the map. Native map providers are Google Maps or Apple Maps.
 
 ## Adoption screening
 
-Applicants provide their legal name, birth date, phone, address, housing and
-household details, pet experience, veterinary references, consent, and optional
-ID document images. We use these to assess adoption suitability and verify
-identity. Supabase stores these records and private documents; authorized
-moderators review them. Other users can check clearance, but cannot read the
-underlying screening details. ID-provider integrations are not yet active.
-Screening records and documents are retained while your account is active and
-removed from active systems when you delete it; backup retention follows the
-policies described below. Screening documents are not sent to the cat-photo AI services.
+New screening applications and renewals are paused in the public app. Existing
+applicants can check their status. Screening requires at least one government ID
+photo, legal name, birth date, phone, address, housing and household details,
+pet history and consent. Applicants may also provide veterinary references.
+Supabase stores the records and private documents for authorized moderators to
+review identity and adoption suitability. Other users can check clearance but
+cannot read screening details. We do not send ID photos to cat-photo AI services.
+
+Clearance lasts 12 months. We keep ID photos while your account is active.
+Clearance expiry does not delete them. We keep screening answers and decisions
+while your account is active. Deleting your account removes screening records and
+any remaining ID photos from active systems. Backup retention is described below.
 
 ## Your choices and rights
 
@@ -75,7 +78,7 @@ time. You may contact us to exercise applicable data rights.
 
 ## Retention
 
-We keep your data for as long as your account is active. When you delete your
+Unless a shorter period is stated above, we keep your data while your account is active. When you delete your
 account, authored records are removed from active systems (see above). Backups and service providers may retain data under their applicable retention policies.
 
 ## Contact

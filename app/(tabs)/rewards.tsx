@@ -1,7 +1,8 @@
+import { SHOW_DEMO_CONTENT } from '@/constants/demo';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import { useMemo } from 'react';
 import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated';
@@ -23,6 +24,10 @@ export const KIBBLE = '🐟';
 
 const WALLET_GRADIENT = [palette.green900, palette.green700, palette.green500] as const;
 export default function RewardsScreen() {
+  return SHOW_DEMO_CONTENT ? <MarketplaceContent /> : <Redirect href="/profile" />;
+}
+
+function MarketplaceContent() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { data: profile } = useMyProfile();

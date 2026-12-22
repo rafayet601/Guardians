@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PressableScale } from '@/components/PressableScale';
 import { BrandMark, Button, Text } from '@/components/ui';
+import { SHOW_RESCUE_TOUR } from '@/constants/demo';
 import { colors, layout, radius, shadow, spacing, typography } from '@/theme';
 
 const STEPS = [
@@ -103,6 +104,13 @@ export default function WelcomeScreen() {
                 fullWidth
                 onPress={() => router.push('/sign-in')}
               />
+              {SHOW_RESCUE_TOUR && (
+                <Button
+                  title="Try a sample rescue"
+                  variant="ghost"
+                  onPress={() => router.push('/demo')}
+                />
+              )}
               <Text variant="small" muted center>
                 No rescue experience needed. Just a little heart.
               </Text>

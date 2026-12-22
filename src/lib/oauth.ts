@@ -24,7 +24,7 @@ export async function signInWithOAuth(
   if (signingIn) throw new Error('A sign-in is already in progress.');
   signingIn = true;
   try {
-    const redirectTo = Linking.createURL('/oauth-callback');
+    const redirectTo = Linking.createURL('oauth-callback');
     if (/^exps?:/i.test(redirectTo)) {
       throw new Error('Social sign-in needs the installed Guardians app. Use email in Expo Go.');
     }

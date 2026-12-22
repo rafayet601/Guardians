@@ -6,16 +6,26 @@ const ts = require('typescript');
 const vm = require('node:vm');
 const headers = require('./web-headers.cjs');
 
-function constants(path) {
+function constants(path, globals = {}) {
   const code = ts.transpileModule(readFileSync(path, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS },
   }).outputText;
   const exports = {};
-  vm.runInNewContext(code, { exports }, { timeout: 1000 });
+  vm.runInNewContext(code, { exports, ...globals }, { timeout: 1000 });
   return exports;
 }
 const { colors, spacing, radius, layout } = constants('src/theme/index.ts');
 const { supportEmail, supportMailto } = constants('src/constants/support.ts');
+const { SCREENING_POLICY } = constants('src/constants/screening.ts', {
+  __DEV__: false,
+  process: {
+    env: { EXPO_PUBLIC_SCREENING_RETENTION_DAYS: process.env.EXPO_PUBLIC_SCREENING_RETENTION_DAYS },
+  },
+});
+const privacy = readFileSync('docs/legal/privacy-policy.md', 'utf8');
+const screeningSection = /^## Adoption screening\n[\s\S]*?(?=^## )/m;
+if (!screeningSection.test(privacy))
+  throw new Error('Missing screening disclosure in privacy policy');
 const out = process.argv[2] || 'dist-public';
 const escape = (text) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -60,7 +70,12 @@ const pages = {
   },
   privacy: {
     title: 'Guardians Privacy Policy',
-    body: markdown(readFileSync('docs/legal/privacy-policy.md', 'utf8')),
+    body: markdown(
+      privacy.replace(
+        screeningSection,
+        `## Adoption screening\n\n${SCREENING_POLICY.join('\n\n')}\n\n`,
+      ),
+    ),
   },
   terms: {
     title: 'Guardians Terms of Service',

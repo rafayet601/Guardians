@@ -52,7 +52,7 @@ export type LatLng = { latitude: number; longitude: number };
 // only ever forwards it to MapView, which ignores it.
 export const MAP_PROVIDER = undefined;
 
-const TILE_URL = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const TILE_ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 
@@ -128,7 +128,12 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
       touchZoom: interactive,
       keyboard: interactive,
     });
-    L.tileLayer(TILE_URL, { attribution: TILE_ATTRIBUTION, maxZoom: 19 }).addTo(m);
+    L.tileLayer(TILE_URL, {
+      attribution: TILE_ATTRIBUTION,
+      maxZoom: 19,
+      // Identify the site to OSM while keeping paths and query parameters private.
+      referrerPolicy: 'strict-origin',
+    }).addTo(m);
 
     applyRegion(
       m,

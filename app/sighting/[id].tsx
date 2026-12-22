@@ -26,6 +26,7 @@ import { StatusPill } from '@/components/StatusPill';
 import { Avatar, Button, Card, EmptyState, Input, Loading, Pill, Text } from '@/components/ui';
 import { AI_FEATURES } from '@/constants/ai';
 import { CLAIM_TO_RESCUE_TOTAL, POINTS } from '@/constants/points';
+import { SCREENING_SUBMISSIONS_ENABLED } from '@/constants/screening';
 import {
   STATUS_META,
   TEMPERAMENT_META,
@@ -139,6 +140,30 @@ export default function SightingDetailScreen() {
   const photo = heroPhoto || demoPhoto;
   const isDemoPhoto = !heroPhoto && !!demoPhoto;
   const myInterest = interests.find((i) => i.user_id === user?.id);
+  const screeningCleared = isScreeningCleared(screeningQuery.data);
+  const screeningNotice = screeningQuery.isPending ? (
+    <Text variant="small" muted>
+      Checking your adoption clearance…
+    </Text>
+  ) : screeningQuery.isError ? (
+    <QueryFailure
+      message="Could not check your adoption clearance."
+      loading={screeningQuery.isFetching}
+      onRetry={() => void screeningQuery.refetch()}
+    />
+  ) : !screeningCleared && !SCREENING_SUBMISSIONS_ENABLED ? (
+    <>
+      <Text variant="small" muted>
+        Adoption requests require a current clearance. New background checks and renewals are
+        paused.
+      </Text>
+      <Button
+        title="View screening status"
+        variant="outline"
+        onPress={() => router.push('/adopt/screening')}
+      />
+    </>
+  ) : null;
   const latestActivityAt = updates.reduce(
     (latest, update) => (update.created_at > latest ? update.created_at : latest),
     sighting.updated_at,
@@ -265,7 +290,12 @@ export default function SightingDetailScreen() {
 
   const onAdopt = async () => {
     // Background-check hard gate (UI hint — the RPC enforces it server-side).
-    if (!screeningQuery.isPending && !isScreeningCleared(screeningQuery.data)) {
+    if (!screeningQuery.isSuccess) return;
+    if (!isScreeningCleared(screeningQuery.data)) {
+      if (!SCREENING_SUBMISSIONS_ENABLED) {
+        router.push('/adopt/screening');
+        return;
+      }
       const ok = await confirmAsync({
         title: 'Background check required',
         message:
@@ -485,7 +515,9 @@ export default function SightingDetailScreen() {
             </Text>
             <Text variant="bodyStrong">What happens next</Text>
             <Text variant="small" muted>
-              {guidance.nextStep}
+              {sighting.status === 'available' && !canManage && !SCREENING_SUBMISSIONS_ENABLED
+                ? 'Only adopters with a current clearance can send requests. The reporter or assigned Guardian reviews each request.'
+                : guidance.nextStep}
             </Text>
             <Text variant="caption" muted>
               Last recorded activity · {timeAgo(latestActivityAt)}
@@ -748,34 +780,38 @@ export default function SightingDetailScreen() {
                       style={styles.caseAction}
                     />
                   ) : myInterest.status === 'withdrawn' && sighting.status === 'available' ? (
-                    <Button
-                      title="Ask to adopt again"
-                      variant="secondary"
-                      size="sm"
-                      loading={expressInterest.isPending}
-                      onPress={onAdopt}
-                      style={styles.caseAction}
-                    />
+                    (screeningNotice ?? (
+                      <Button
+                        title="Ask to adopt again"
+                        variant="secondary"
+                        size="sm"
+                        loading={expressInterest.isPending}
+                        onPress={onAdopt}
+                        style={styles.caseAction}
+                      />
+                    ))
                   ) : null}
                 </Card>
               ) : sighting.status === 'available' ? (
-                <>
-                  <Button
-                    title="🏠 I want to adopt"
-                    variant="secondary"
-                    size="lg"
-                    fullWidth
-                    loading={expressInterest.isPending}
-                    onPress={onAdopt}
-                  />
-                  {screeningQuery.isSuccess ? (
-                    <Text variant="small" muted>
-                      {isScreeningCleared(screeningQuery.data)
-                        ? '✅ Your background check is cleared, so the lister can approve you.'
-                        : 'Adopters need a cleared background check — tapping above will start screening (reviewed by our team, which can take a few days; valid 12 months).'}
-                    </Text>
-                  ) : null}
-                </>
+                (screeningNotice ?? (
+                  <>
+                    <Button
+                      title="🏠 I want to adopt"
+                      variant="secondary"
+                      size="lg"
+                      fullWidth
+                      loading={expressInterest.isPending}
+                      onPress={onAdopt}
+                    />
+                    {screeningQuery.isSuccess ? (
+                      <Text variant="small" muted>
+                        {screeningCleared
+                          ? '✅ Your background check is cleared, so the lister can approve you.'
+                          : 'Adopters need a cleared background check — tapping above will start screening (reviewed by our team, which can take a few days; valid 12 months).'}
+                      </Text>
+                    ) : null}
+                  </>
+                ))
               ) : null
             ) : null}
           </Animated.View>
