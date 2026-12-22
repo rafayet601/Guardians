@@ -101,6 +101,9 @@
   "overrides": {
     "query-string": {
       "decode-uri-component": "0.5.1"
+    },
+    "simple-plist": {
+      "plist": "5.2.2"
     }
   }
 }
