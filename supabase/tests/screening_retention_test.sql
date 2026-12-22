@@ -1,6 +1,6 @@
 -- Run in a disposable local project. pg_net will never send before rollback.
 begin;
-select plan(24);
+select plan(26);
 delete from private.screening_retention_config;
 delete from private.screening_retirements;
 delete from private.job_runs where job = 'purge_screening_docs';
@@ -39,6 +39,14 @@ update private.screening_retirements set retired_at = now()-interval '29 days' w
 update public.adopter_screenings set status = 'needs_review' where user_id = pg_temp.uid(5);
 select is((select count(*)::int from private.screening_retirements),3,
   'pending, flagged and reopened reviews have no timer');
+update public.profiles set is_moderator=true where id=pg_temp.uid(4);
+select set_config('request.jwt.claim.sub', pg_temp.uid(4)::text, true);
+set local role authenticated;
+select is((select count(*)::int from storage.objects where bucket_id='screening-docs'
+  and name=pg_temp.uid(3)||'/front.jpg'),1,'a reviewer may access pending evidence');
+select is((select count(*)::int from storage.objects where bucket_id='screening-docs'
+  and name=pg_temp.uid(1)||'/front.jpg'),0,'a reviewer cannot access decided evidence');
+reset role;
 select is((select count(*)::int from public.claim_screening_doc_purge()),0,'disabled by default');
 select is(private.run_job('purge_screening_docs'), '{"enabled":false}'::jsonb,
   'disabled jobs do not make requests');

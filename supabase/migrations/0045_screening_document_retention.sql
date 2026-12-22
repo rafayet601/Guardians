@@ -147,6 +147,7 @@ create policy "screening doc names cannot be recycled" on storage.objects
   with check (bucket_id <> 'screening-docs' or private.screening_photo_available(name));
 create policy "screening docs cannot be renamed over retired evidence" on storage.objects
   as restrictive for update to authenticated
+  using (bucket_id <> 'screening-docs' or private.screening_photo_available(name))
   with check (bucket_id <> 'screening-docs' or private.screening_photo_available(name));
 
 -- Only the Edge Function may claim or finish work. It never supplies paths.
