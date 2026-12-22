@@ -104,7 +104,7 @@ jobs:
           persist-credentials: false
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 2.122.1
       # Starts just the Postgres container (migrations from supabase/migrations
       # apply on boot), then runs every pgTAP suite in supabase/tests. Fails
       # the build if any RLS/RPC/security invariant regresses.
