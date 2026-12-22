@@ -11,7 +11,9 @@ function releaseSettings(days?: string) {
   return settings;
 }
 
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+  jest.restoreAllMocks();
+});
 
 test.each([undefined, '', ' ', '-1', '07', '7.0', '14', '30 days'])(
   'release pauses ID intake without a supported cleanup period (%s)',

@@ -66,13 +66,36 @@ details in public posts.
 
 ## Decisions before review
 
-| Area             | Evidence needed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Community safety | Demonstrate filtering of objectionable material before publication, reporting, blocking, timely human review and accessible support under guideline 1.2. [AI moderation](../../src/hooks/useAiModeration.ts) runs after posting, can fail silently and defaults off. Verify a working filter with launch settings. Assign coverage for the 24-hour response in the terms and test a full report-to-resolution cycle.                                                                                                                                                                                                                       |
-| Screening        | Decide whether to accept applications at launch. [The form](../../app/adopt/screening.tsx) requires a government ID image for first submission. Verify that the [public policy](../legal/privacy-policy.md), [in-app policy](../../app/privacy.tsx), consent and actual storage agree on required fields and deletion deadlines. A 12-month clearance expiry alone leaves stored documents in place. Test timed deletion, replacements, abandoned uploads and account deletion. Assess the legal-entity requirement for sensitive information under guideline 5.1.1(ix). If deferred, disable collection on the server and in all clients. |
-| AI and providers | Keep AI off unless the release shows which data goes to which provider and obtains explicit permission before sharing personal data, including automated uploads. Check server-side jobs and functions independently of the client flag. Verify SDK and provider retention practices under guideline 5.1.2(i).                                                                                                                                                                                                                                                                                                                             |
-| Sign-in          | Verify current Supabase provider settings. Email-only is the simplest launch option. If Google sign-in is enabled, ensure an equivalent privacy-preserving login under guideline 4.8, such as Sign in with Apple. Test account deletion and token revocation for enabled providers.                                                                                                                                                                                                                                                                                                                                                        |
-| Content          | Verify no fictional cats, sample brands, unfulfillable rewards or example links appear in the live feed, sponsored cards, profile or direct routes. Review the published terms against actual adoption screening, AI and rewards behavior.                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Area             | Evidence needed                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Community safety | Demonstrate filtering of objectionable material before publication, reporting, blocking, timely human review and accessible support under guideline 1.2. [AI moderation](../../src/hooks/useAiModeration.ts) runs after posting, can fail silently and defaults off. Verify a working filter with launch settings. Assign coverage for the 24-hour response in the terms and test a full report-to-resolution cycle. |
+| Screening        | [The form](../../app/adopt/screening.tsx) requires government ID. Verify the deletion job and the disclosure checks below. Review potential legal-entity requirements for sensitive information under guideline 5.1.1(ix).                                                                                                                                                                                           |
+| AI and providers | Keep AI off unless the release shows which data goes to which provider and obtains explicit permission before sharing personal data, including automated uploads. Check server-side jobs and functions independently of the client flag. Verify SDK and provider retention practices under guideline 5.1.2(i).                                                                                                       |
+| Sign-in          | Verify current Supabase provider settings. Email-only is the simplest launch option. If Google sign-in is enabled, ensure an equivalent privacy-preserving login under guideline 4.8, such as Sign in with Apple. Test account deletion and token revocation for enabled providers.                                                                                                                                  |
+| Content          | Verify no fictional cats, sample brands, unfulfillable rewards or example links appear in the live feed, sponsored cards, profile or direct routes. Review the published terms against actual adoption screening, AI and rewards behavior.                                                                                                                                                                           |
+
+### Screening and document retention
+
+- [ ] Confirm the approved retention period and verify the scheduled job in
+      staging and production. Exercise approval, rejection, pending review,
+      replaced photos, abandoned uploads and account deletion with synthetic
+      files. Prove the job deletes stored objects and leaves valid clearances
+      intact. A 12-month clearance expiry alone does not delete documents.
+- [ ] Only after verifying the deployed job, set
+      `EXPO_PUBLIC_SCREENING_RETENTION_DAYS` to the matching value in the
+      iOS and web build environments. Use the same value when running
+      `npm run build:public-pages`. Allowed values are `0`, `7` and `30`.
+      Zero means the first cleanup after a final decision. Other values specify
+      the minimum number of days after the decision before cleanup.
+- [ ] An unset or invalid value pauses new submissions in release clients.
+      Users can check their status, and adopters with valid clearance can
+      still request adoption. Verify server-side intake controls separately.
+      The [client setting](../../src/constants/screening.ts) cannot activate
+      cleanup or block submissions from older clients.
+- [ ] Compare the submitted build's consent text with the [in-app policy](../../app/privacy.tsx),
+      the published privacy URL and the actual schedule. The
+      [standalone exporter](../../scripts/build-public-pages.cjs) renders the
+      release-specific section over the [default policy](../legal/privacy-policy.md).
 
 ## App Privacy worksheet
 
@@ -112,7 +135,8 @@ enabling a feature or provider.
    revision with current CI checks. Confirm the production environment, push
    credentials, signing certificate and provisioning profile. Verify the EAS
    build image meets [Apple’s upload minimums](https://developer.apple.com/news/upcoming-requirements/)
-   for Xcode and the iOS SDK. Check the encryption declaration against the
+   for Xcode and the iOS SDK. [Expo SDK 57](https://docs.expo.dev/versions/v57.0.0/)
+   specifies Xcode 26.4 or newer. Check the encryption declaration against the
    actual archive before answering export compliance.
 2. Run the following from the repository root in an authenticated release
    workspace. Load production public variables securely for the local check.

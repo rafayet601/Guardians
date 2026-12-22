@@ -17,7 +17,7 @@ const mockRouter = { back: jest.fn() };
 
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter }));
 jest.mock('@/constants/screening', () => ({
-  ...jest.requireActual('@/constants/screening'),
+  SCREENING_ID_RETENTION: 'ID photo retention policy',
   get SCREENING_SUBMISSIONS_ENABLED() {
     return mockAllowSubmissions;
   },

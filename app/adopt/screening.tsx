@@ -94,9 +94,7 @@ function ScreeningStatus() {
   const cleared = isScreeningCleared(data);
   const expired =
     data?.status === 'expired' ||
-    (data?.status === 'approved' &&
-      data.expires_at &&
-      new Date(data.expires_at).getTime() <= Date.now());
+    (data?.status === 'approved' && data.id_status === 'verified' && !cleared);
   const headline = !data
     ? 'No screening on file'
     : expired
