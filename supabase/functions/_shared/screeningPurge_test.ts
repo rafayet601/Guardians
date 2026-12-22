@@ -56,15 +56,13 @@ Deno.test('purge accepts only a dedicated server secret and trusts no request fi
 });
 
 Deno.test('invalid or mixed claims fail before any file is touched', async () => {
-  for (
-    const invalid of [
-      { ...item, user_id: batch },
-      { ...item, batch_id: owner },
-      { ...item, path: owner + '/%2e%2e/front.jpg' },
-      { ...item, path: owner + '/../front.jpg' },
-      { ...item, path: owner + '//front.jpg' },
-    ]
-  ) {
+  for (const invalid of [
+    { ...item, user_id: batch },
+    { ...item, batch_id: owner },
+    { ...item, path: owner + '/%2e%2e/front.jpg' },
+    { ...item, path: owner + '/../front.jpg' },
+    { ...item, path: owner + '//front.jpg' },
+  ]) {
     const check = run([item, invalid]);
     assert((await check.response).status === 500 && !check.removed.length);
   }

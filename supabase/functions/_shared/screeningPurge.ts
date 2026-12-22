@@ -34,10 +34,14 @@ export async function handleScreeningPurge(
     const paths: string[] = [];
     for (const row of data) {
       if (
-        typeof batch !== 'string' || !uuid.test(batch) || row?.batch_id !== batch ||
-        typeof row.user_id !== 'string' || !uuid.test(row.user_id) ||
+        typeof batch !== 'string' ||
+        !uuid.test(batch) ||
+        row?.batch_id !== batch ||
+        typeof row.user_id !== 'string' ||
+        !uuid.test(row.user_id) ||
         !screeningDocPaths([row.path], row.user_id)
-      ) throw new Error();
+      )
+        throw new Error();
       paths.push(row.path);
     }
 
