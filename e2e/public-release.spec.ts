@@ -1,5 +1,18 @@
 import { test, expect } from '@playwright/test';
 import { supportEmail } from '../src/constants/support';
+import { signIn } from './helpers/mockBackend';
+
+test('web settings expose alert preferences without offering unsupported push', async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto('/settings');
+  await expect(
+    page.getByRole('link', { name: 'Alert area, radius and quiet hours' }),
+  ).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'Rescue alerts' })).toHaveCount(0);
+});
+
 for (const path of ['privacy', 'terms']) {
   test(`${path} stays public on a mobile viewport`, async ({ page }) => {
     const errors: string[] = [];

@@ -14,10 +14,14 @@ jest.mock('@/lib/supabase', () => ({
       getSession: jest.fn(),
       onAuthStateChange: jest.fn(),
       signOut: jest.fn(),
+      signUp: jest.fn(),
+      resend: jest.fn(),
+      resetPasswordForEmail: jest.fn(),
     },
     functions: { invoke: jest.fn() },
   },
 }));
+jest.mock('expo-linking', () => ({ createURL: (path: string) => `guardians://${path}` }));
 jest.mock('@/lib/push', () => ({ setPushAccount: jest.fn(), unregisterForPush: jest.fn() }));
 jest.mock('@/lib/observability', () => ({ track: jest.fn(), captureError: jest.fn() }));
 
@@ -64,6 +68,22 @@ afterEach(async () => {
     tree.unmount();
   });
   queryClient.clear();
+});
+
+test('email actions use the exact allowlisted native callback URLs', async () => {
+  const email = 'applicant@example.test';
+  (supabase.auth.signUp as jest.Mock).mockResolvedValue({ data: { session: null }, error: null });
+  (supabase.auth.resend as jest.Mock).mockResolvedValue({ error: null });
+  (supabase.auth.resetPasswordForEmail as jest.Mock).mockResolvedValue({ error: null });
+  await auth.signUp({ email, password: 'test-only', username: 'applicant' });
+  await auth.resendConfirmation(email);
+  await auth.resetPassword(email);
+  const options = expect.objectContaining({ emailRedirectTo: 'guardians://confirm' });
+  expect(supabase.auth.signUp).toHaveBeenCalledWith(expect.objectContaining({ options }));
+  expect(supabase.auth.resend).toHaveBeenCalledWith(expect.objectContaining({ options }));
+  expect(supabase.auth.resetPasswordForEmail).toHaveBeenCalledWith(email, {
+    redirectTo: 'guardians://reset',
+  });
 });
 
 test('account changes discard privileged cache while token refresh preserves it', async () => {

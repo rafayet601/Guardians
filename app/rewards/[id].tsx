@@ -1,8 +1,9 @@
+import { SHOW_DEMO_CONTENT } from '@/constants/demo';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown, ZoomIn, useReducedMotion } from 'react-native-reanimated';
@@ -31,6 +32,10 @@ function tapFeedback() {
 }
 
 export default function OfferDetailScreen() {
+  return SHOW_DEMO_CONTENT ? <MarketplaceContent /> : <Redirect href="/profile" />;
+}
+
+function MarketplaceContent() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
 

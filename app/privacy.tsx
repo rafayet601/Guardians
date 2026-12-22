@@ -5,13 +5,14 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/ui';
 import { colors, spacing } from '@/theme';
 import { supportEmail } from '@/constants/support';
+import { SCREENING_POLICY } from '@/constants/screening';
 
 export default function PrivacyScreen() {
   return (
     <ScrollView style={styles.flex} contentContainerStyle={styles.content}>
       <Text variant="display">Privacy Policy</Text>
       <Text variant="caption" muted style={styles.updated}>
-        Last updated: September 20, 2026
+        Last updated: December 22, 2026
       </Text>
 
       <Text variant="body" style={styles.para}>
@@ -104,15 +105,11 @@ export default function PrivacyScreen() {
       <Text variant="heading" style={styles.h2}>
         Adoption screening
       </Text>
-      <Text variant="body" style={styles.para}>
-        Applicants provide legal name, birth date, phone, address, housing and household details,
-        pet experience, veterinary references, consent, and optional ID document images. Supabase
-        stores these records and private documents for identity and adoption suitability review by
-        authorized moderators. Other users can check clearance but cannot read screening details.
-        ID-provider integrations are not yet active. Screening records and documents are retained
-        while your account is active and removed from active systems when you delete it, subject to
-        backup retention. Screening documents are not sent to the cat-photo AI services.
-      </Text>
+      {SCREENING_POLICY.map((paragraph) => (
+        <Text key={paragraph} variant="body" style={styles.para}>
+          {paragraph}
+        </Text>
+      ))}
 
       <Text variant="heading" style={styles.h2}>
         Your choices and rights
@@ -128,11 +125,11 @@ export default function PrivacyScreen() {
         Retention
       </Text>
       <Text variant="body" style={styles.para}>
-        We keep your data for as long as your account is active. When you delete your account, your
-        authored reports, comments, uploaded images, profile, rewards and linked usage records are
-        removed from active systems. Other users’ rescue records may remain without your account
-        association. Backups and service providers may retain data under their applicable retention
-        policies.
+        Unless a shorter period is stated above, we keep your data while your account is active.
+        When you delete your account, your authored reports, comments, uploaded images, profile,
+        rewards and linked usage records are removed from active systems. Other users’ rescue
+        records may remain without your account association. Backups and service providers may
+        retain data under their applicable retention policies.
       </Text>
 
       <Text variant="heading" style={styles.h2}>

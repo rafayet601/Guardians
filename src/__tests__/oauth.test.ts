@@ -15,7 +15,7 @@ const callback = `${redirect}?code=single-use`;
 beforeEach(() => {
   jest.clearAllMocks();
   Object.defineProperty(Platform, 'OS', { value: 'ios', configurable: true });
-  jest.mocked(Linking.createURL).mockReturnValue(redirect);
+  jest.mocked(Linking.createURL).mockImplementation((path) => `guardians://${path}`);
   jest.mocked(getOAuthSignInUrl).mockResolvedValue('https://auth.example/authorize');
   jest
     .mocked(WebBrowser.openAuthSessionAsync)

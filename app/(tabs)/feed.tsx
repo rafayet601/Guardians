@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PressableScale } from '@/components/PressableScale';
 import { SightingCard } from '@/components/SightingCard';
+import { SHOW_DEMO_CONTENT } from '@/constants/demo';
 import { SponsoredCard } from '@/components/SponsoredCard';
 import { Button, EmptyState, Loading, PageHeader, QueryNotice, Text } from '@/components/ui';
 import { isUrgentNow } from '@/constants/status';
@@ -225,7 +226,7 @@ export default function FeedScreen() {
                 retrying={isRefetching}
               />
             ) : null}
-            <SponsoredCard slot="feed_card" style={styles.feedAd} />
+            {SHOW_DEMO_CONTENT && <SponsoredCard slot="feed_card" style={styles.feedAd} />}
           </View>
         }
         ListFooterComponent={

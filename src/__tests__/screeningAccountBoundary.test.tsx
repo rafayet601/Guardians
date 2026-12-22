@@ -10,11 +10,18 @@ import type { AdopterScreening } from '@/types/models';
 
 let mockUserId = 'alice';
 let mockScreening: AdopterScreening | null = null;
+let mockAllowSubmissions = true;
 const mockRefetch = jest.fn();
 const mockVerify = jest.fn();
 const mockRouter = { back: jest.fn() };
 
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter }));
+jest.mock('@/constants/screening', () => ({
+  ...jest.requireActual('@/constants/screening'),
+  get SCREENING_SUBMISSIONS_ENABLED() {
+    return mockAllowSubmissions;
+  },
+}));
 jest.mock('@/providers/AuthProvider', () => ({ useAuth: () => ({ user: { id: mockUserId } }) }));
 jest.mock('@/hooks/useScreening', () => ({
   useMyScreening: () => ({ data: mockScreening, isLoading: false, refetch: mockRefetch }),
@@ -109,6 +116,7 @@ beforeAll(() => {
 });
 beforeEach(async () => {
   jest.clearAllMocks();
+  mockAllowSubmissions = true;
   mockUserId = 'alice';
   mockScreening = {
     user_id: 'alice',
@@ -140,6 +148,38 @@ beforeEach(async () => {
 afterEach(() => {
   act(() => root.unmount());
   client.clear();
+});
+
+test('paused screening keeps direct links read-only and preserves current clearance', async () => {
+  mockAllowSubmissions = false;
+  await act(async () => renderScreen());
+  expect(container.textContent).toContain('waiting for review');
+  expect(container.textContent).toContain('renewals are paused');
+  expect(container.textContent).not.toContain('Alice Private');
+  expect(container.querySelector('input')).toBeNull();
+  expect(container.textContent).not.toContain('Submit background check');
+  expect(container.textContent).not.toContain('Add ID photo');
+
+  mockScreening = {
+    ...mockScreening!,
+    status: 'approved',
+    id_status: 'verified',
+    expires_at: '2099-01-01T00:00:00Z',
+    id_doc_paths: [],
+  };
+  await act(async () => renderScreen());
+  expect(container.textContent).toContain('Cleared');
+  expect(container.textContent).toContain('Valid until');
+  mockScreening = { ...mockScreening, expires_at: '2001-01-01T00:00:00Z' };
+  await act(async () => renderScreen());
+  expect(container.textContent).toContain('clearance has expired');
+
+  mockScreening = null;
+  await act(async () => renderScreen());
+  expect(container.textContent).toContain('No screening on file');
+  expect(container.querySelector('input')).toBeNull();
+  expect(uploadScreeningDoc).not.toHaveBeenCalled();
+  expect(submitScreening).not.toHaveBeenCalled();
 });
 
 test('account changes discard locally retained legal identity and ID document selections', async () => {

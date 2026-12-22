@@ -53,6 +53,7 @@ function SettingsForm({ profile }: { profile: Profile }) {
 
   // Reflect the stored push opt-in choice in the notifications toggle.
   useEffect(() => {
+    if (Platform.OS === 'web') return;
     let active = true;
     (async () => {
       const optedIn = await getPushOptIn(user?.id ?? '');
@@ -335,31 +336,33 @@ function SettingsForm({ profile }: { profile: Profile }) {
           />
         </Animated.View>
 
-        <Animated.View entering={enter(6)} style={styles.toggleRow}>
-          <View style={styles.toggleText}>
-            <Text variant="bodyStrong">🔔 Rescue alerts</Text>
-            <Text variant="small" muted>
-              Get notified when a cat near you needs urgent help.
-            </Text>
-          </View>
-          <Switch
-            value={pushEnabled}
-            disabled={pushBusy}
-            onValueChange={async (next) => {
-              setPushBusy(true);
-              try {
-                await onTogglePush(next);
-              } finally {
-                setPushBusy(false);
-              }
-            }}
-            trackColor={{ true: colors.primaryLight, false: colors.border }}
-            thumbColor={colors.white}
-            accessibilityRole="switch"
-            accessibilityState={{ checked: pushEnabled }}
-            accessibilityLabel="Rescue alerts"
-          />
-        </Animated.View>
+        {Platform.OS !== 'web' ? (
+          <Animated.View entering={enter(6)} style={styles.toggleRow}>
+            <View style={styles.toggleText}>
+              <Text variant="bodyStrong">🔔 Rescue alerts</Text>
+              <Text variant="small" muted>
+                Get notified when a cat near you needs urgent help.
+              </Text>
+            </View>
+            <Switch
+              value={pushEnabled}
+              disabled={pushBusy}
+              onValueChange={async (next) => {
+                setPushBusy(true);
+                try {
+                  await onTogglePush(next);
+                } finally {
+                  setPushBusy(false);
+                }
+              }}
+              trackColor={{ true: colors.primaryLight, false: colors.border }}
+              thumbColor={colors.white}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: pushEnabled }}
+              accessibilityLabel="Rescue alerts"
+            />
+          </Animated.View>
+        ) : null}
 
         <Animated.View entering={enter(6)}>
           <PressableScale
