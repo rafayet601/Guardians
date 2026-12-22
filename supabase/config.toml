@@ -16,3 +16,7 @@ verify_jwt = false
 # auth happens in-body via x-screening-webhook-secret.
 [functions.screening-webhook]
 verify_jwt = false
+
+# pg_net sends a dedicated x-screening-retention-secret, never a user JWT.
+[functions.purge-screening-docs]
+verify_jwt = false

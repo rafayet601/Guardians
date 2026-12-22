@@ -285,3 +285,65 @@ A daily job (`guardians-prune-notifications`) deletes entries older than 90
 days.
 
 Tests: `tests/alert_inbox_test.sql`.
+
+## Screening photo retention (0045, opt-in)
+
+Migration 0045 installs a 15-minute cron schedule with no active policy. The
+`purge_screening_docs` job returns `{"enabled":false}` until an operator adds
+one configuration row. No client setting can enable server deletion. Keep
+`EXPO_PUBLIC_SCREENING_RETENTION_DAYS` unset until this is verified.
+
+1. Obtain approval for the retention period. Allowed values are 0 (first
+   scheduled cleanup), 7, and 30 days after approval or rejection. Rehearse
+   the complete procedure with synthetic photos in a staging project first.
+   Production deployment, migration, and enabling deletion each require
+   explicit owner authorization. Existing decisions past the deadline become
+   eligible at activation. Removing the policy cannot recover deleted photos.
+2. Generate a dedicated random webhook secret of at least 32 characters. Set
+   `SCREENING_RETENTION_SECRET` in the project's Edge Function secrets and
+   deploy `purge-screening-docs` with the repository's `config.toml`. The
+   gateway JWT check is off for this function. Only the dedicated secret
+   authorizes the server request. Do not reuse the push secret or put this
+   value in a client, a public environment variable, or a commit.
+3. Apply 0045 after 0044, then run `scripts/schema_assertions.sql`. As the
+   database owner, inspect counts of eligible photos before activation.
+
+   ```sql
+   select count(*) filter (where retired_at <= now() - interval '30 days') as due_30,
+          count(*) filter (where retired_at <= now() - interval '7 days') as due_7,
+          count(*) as due_0
+     from private.screening_retirements where path is not null;
+   ```
+
+4. Using a trusted connection with bound parameters, insert the approved
+   number of days, the project's HTTPS URL ending in
+   `/functions/v1/purge-screening-docs`, and the matching secret.
+
+   ```sql
+   insert into private.screening_retention_config
+     (retention_days, edge_url, webhook_secret) values ($1, $2, $3);
+   ```
+
+5. Verify the scheduled run against a due test photo and one still in review.
+   Confirm the due object disappears from Storage, the pending object remains,
+   and an approved adopter stays cleared. Confirm the following run reports no
+   HTTP failure in `public.get_job_health()`. Then match the public app and
+   legal pages to the approved period and rebuild. To pause future dispatch
+   and claims, delete only the configuration row. An already claimed batch
+   may finish. The private queue survives a pause.
+
+The service-only claim RPC detaches up to 64 due paths under row locks. New
+submissions must use fresh names. The worker removes files using the Storage
+API and acknowledges only objects absent from the bucket. Leases retry after
+10 minutes. A failed request shows in the next job run, so check both the
+run log and overdue count. Raw path names are cleared after success. A path
+digest remains until account deletion to prevent a delayed worker from
+removing a replacement photo.
+
+Pending reviews and requests for more information suspend deletion of their
+current evidence. Superseded attachments count from replacement or an earlier
+decision. The timer applies to submitted photos. Files uploaded but never
+submitted, or replaced before 0045, have no recorded decision and require
+separate reconciliation. Account erasure still removes all uploads. Existing
+signed URLs may remain valid until their short expiry. This process does not
+alter screening answers, clearance expiry, or backup retention.
