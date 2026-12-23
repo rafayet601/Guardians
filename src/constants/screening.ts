@@ -1,16 +1,13 @@
 // Set the public value only after verifying the matching server cleanup job.
-// Explicit zero means the next run. An unset or malformed value must fail closed.
-const configured = process.env.EXPO_PUBLIC_SCREENING_RETENTION_DAYS;
+// Only the owner-approved 30-day policy permits new submissions in release builds.
 export const SCREENING_RETENTION_DAYS =
-  configured === '0' || configured === '7' || configured === '30' ? Number(configured) : null;
+  process.env.EXPO_PUBLIC_SCREENING_RETENTION_DAYS === '30' ? 30 : null;
 export const SCREENING_SUBMISSIONS_ENABLED = __DEV__ || SCREENING_RETENTION_DAYS !== null;
 
 export const SCREENING_ID_RETENTION =
   SCREENING_RETENTION_DAYS === null
     ? 'We keep ID photos while your account is active. Clearance expiry does not delete them.'
-    : SCREENING_RETENTION_DAYS === 0
-      ? 'We delete ID photos during the first scheduled cleanup after approval or rejection.'
-      : `We delete ID photos during the first scheduled cleanup at least ${SCREENING_RETENTION_DAYS} days after approval or rejection.`;
+    : 'We delete ID photos at the first scheduled cleanup 30 days after approval or rejection. Photos in a reopened review stay on file until 30 days after the new decision.';
 
 // The static legal site and the installed app use identical disclosure text.
 export const SCREENING_POLICY = [

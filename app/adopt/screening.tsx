@@ -239,34 +239,50 @@ function ScreeningForm() {
         id_doc_paths: paths,
       });
       if (!isCurrentAccount()) return;
-      // 3. Start ID verification (manual review queue in v1).
-      try {
-        await verify.mutateAsync(paths);
-      } catch (error) {
-        if (!isCurrentAccount()) return;
-        await screeningQuery.refetch();
-        if (!isCurrentAccount()) return;
+      // Unchanged submissions can keep their approval. Never restart a
+      // completed check or replace a verified ID with a pending session.
+      let verificationError: unknown;
+      if (
+        (screening.status === 'pending' || screening.status === 'needs_review') &&
+        screening.id_status !== 'verified' &&
+        paths.length > 0
+      ) {
+        try {
+          await verify.mutateAsync(paths);
+        } catch (error) {
+          verificationError = error;
+        }
+      }
+      if (!isCurrentAccount()) return;
+      // A moderator can decide between submission and the session request.
+      const refreshed = await screeningQuery.refetch();
+      if (!isCurrentAccount()) return;
+      const latest = refreshed.isSuccess && refreshed.data ? refreshed.data : screening;
+      if (latest.status === 'approved' || latest.status === 'expired') {
+        setDocs([]);
+        const copy = screeningStatusCopy(latest, isScreeningCleared(latest));
+        notify(copy.headline, copy.next ?? undefined);
+        return;
+      }
+      if (verificationError && latest.status !== 'rejected') {
         notify(
           'Answers saved — verification not started',
-          getErrorMessage(error, 'Please try submitting again to start ID review.'),
+          getErrorMessage(verificationError, 'Please try submitting again to start ID review.'),
         );
         return;
       }
-      if (!isCurrentAccount()) return;
-      await screeningQuery.refetch();
-      if (!isCurrentAccount()) return;
       setDocs([]);
-      if (screening.status === 'rejected') {
+      if (latest.status === 'rejected') {
         notify(
           'Could not approve automatically',
-          screening.reasons.join('\n') || 'Please review your answers and try again.',
+          latest.reasons.join('\n') || 'Please review your answers and try again.',
         );
       } else {
         notify(
-          screening.status === 'needs_review'
+          latest.status === 'needs_review'
             ? 'Submitted — a reviewer will take a look'
             : 'Background check submitted',
-          screening.status === 'needs_review'
+          latest.status === 'needs_review'
             ? "Thanks! Some answers need a person to look at them, which can take a few days. You'll see the result here and on your profile."
             : "Your answers look good. Our team checks your ID next, which can take a few days. You'll see the result here and on your profile.",
         );

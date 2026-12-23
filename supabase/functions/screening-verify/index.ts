@@ -68,7 +68,15 @@ Deno.serve(async (req: Request) => {
     return json({ error: 'Could not load screening' }, 500);
   }
   if (!screening) return json({ error: 'Submit your background check first' }, 409);
-  if (!matchesScreeningDocs(screening.id_doc_paths, docPaths)) {
+  // A moderator may already have decided, or a resubmission may have
+  // preserved approval. Retiring the photos never reopens verification.
+  if (
+    !['pending', 'needs_review'].includes(screening.status) ||
+    screening.id_status === 'verified'
+  ) {
+    return json({ error: 'Screening already reviewed. Refresh your screening status.' }, 409);
+  }
+  if (!docPaths.length || !matchesScreeningDocs(screening.id_doc_paths, docPaths)) {
     return json({ error: 'Submit your ID documents with your background check first' }, 409);
   }
 
@@ -92,6 +100,7 @@ Deno.serve(async (req: Request) => {
     })
     .eq('user_id', user.id)
     // Do not attach a session to evidence submitted or reviewed after our read.
+    .eq('id', screening.id)
     .eq('updated_at', screening.updated_at)
     .eq('status', screening.status)
     .eq('id_status', screening.id_status)

@@ -338,5 +338,20 @@ begin
     raise exception 'DRIFT: % SECURITY DEFINER function(s) are callable without signing in (0044)', v;
   end if;
 
-  raise notice 'schema_assertions: OK — all invariants hold through 0044.';
+  -- 16. Retention is configured separately after operator approval.
+  if to_regclass('private.screening_retirements') is null
+     or to_regclass('private.screening_retention_config') is null
+     or not exists (select 1 from cron.job where active
+                    and jobname = 'guardians-purge-screening-docs')
+     or not exists (select 1 from pg_trigger
+                    where tgrelid = 'public.adopter_screenings'::regclass
+                      and tgname = 'track_screening_retirements' and tgenabled <> 'D')
+     or has_function_privilege('authenticated','public.claim_screening_doc_purge()','EXECUTE')
+     or has_function_privilege('authenticated','public.finish_screening_doc_purge(uuid)','EXECUTE')
+     or not has_function_privilege('service_role','public.claim_screening_doc_purge()','EXECUTE')
+     or not has_function_privilege('service_role','public.finish_screening_doc_purge(uuid)','EXECUTE') then
+    raise exception 'DRIFT: screening retention job or access controls missing (0045)';
+  end if;
+
+  raise notice 'schema_assertions: OK — all invariants hold through 0045.';
 end $$;

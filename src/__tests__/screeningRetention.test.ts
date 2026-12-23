@@ -15,7 +15,7 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-test.each([undefined, '', ' ', '-1', '07', '7.0', '14', '30 days'])(
+test.each([undefined, '', ' ', '-1', '0', '7', '07', '7.0', '14', '29', '30 days', '31'])(
   'release pauses ID intake without a supported cleanup period (%s)',
   (days) => {
     const settings = releaseSettings(days);
@@ -25,12 +25,12 @@ test.each([undefined, '', ' ', '-1', '07', '7.0', '14', '30 days'])(
   },
 );
 
-test.each(['0', '7', '30'])('consent and policy disclose the configured period (%s)', (days) => {
-  const settings = releaseSettings(days);
+test('the release discloses the approved 30-day period separately from clearance validity', () => {
+  const settings = releaseSettings('30');
   expect(settings.SCREENING_SUBMISSIONS_ENABLED).toBe(true);
-  expect(settings.SCREENING_POLICY.join(' ')).not.toContain('paused');
-  expect(settings.SCREENING_POLICY.join(' ')).toContain(settings.SCREENING_ID_RETENTION);
-  expect(settings.SCREENING_ID_RETENTION).toContain(
-    days === '0' ? 'cleanup after approval' : `${days} days after approval`,
-  );
+  const policy = settings.SCREENING_POLICY.join(' ');
+  expect(policy).not.toContain('paused');
+  expect(policy).toContain('Clearance lasts 12 months');
+  expect(policy).toContain(settings.SCREENING_ID_RETENTION);
+  expect(settings.SCREENING_ID_RETENTION).toContain('30 days after approval or rejection');
 });

@@ -762,7 +762,7 @@ Each has a recommendation. None has been decided by this document.
 | D7  | Reverse the v1.0 "no web" decision              | Yes, narrowly: read-only share pages now, report intake later                                                      |
 | D8  | Rewards marketplace                             | Hide until one real sponsor is signed                                                                              |
 | D9  | Social sign-in                                  | Enable Apple and Google in phase 4, with email confirmation required from phase 0                                  |
-| D10 | Identity-document retention period              | Delete 30 days after a screening decision, subject to legal advice                                                 |
+| D10 | Identity-document retention period              | Approved by owner. Delete ID photos 30 days after approval or rejection.                                           |
 | D11 | Approval to reconcile production                | Needed before R0.4: migrations `0039`–`0041` and redeployment of all functions, each step approved when it is made |
 
 ---

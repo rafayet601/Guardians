@@ -13,6 +13,14 @@ Deno.test(
     let handler: Deno.ServeHandler | undefined;
     let provider = 'manual';
     let concurrentChange = false;
+    const original = {
+      id: 'test-screening',
+      status: 'pending',
+      id_status: 'unverified',
+      id_doc_paths: ['test-user/front.jpg'],
+      updated_at: '2026-10-01T00:00:00Z',
+    };
+    let screening = original;
     const updates: Record<string, unknown>[] = [];
     const env: Record<string, string> = {
       SUPABASE_URL: 'https://screening-test.supabase.co',
@@ -35,15 +43,10 @@ Deno.test(
         if (path === '/auth/v1/user') {
           body = { id: 'test-user', aud: 'authenticated', role: 'authenticated' };
         } else if (path === '/rest/v1/adopter_screenings' && request.method === 'GET') {
-          body = {
-            id: 'test-screening',
-            status: 'pending',
-            id_status: 'unverified',
-            id_doc_paths: ['test-user/front.jpg'],
-            updated_at: '2026-10-01T00:00:00Z',
-          };
+          body = screening;
         } else if (path === '/rest/v1/adopter_screenings' && request.method === 'PATCH') {
           const query = new URL(request.url).searchParams;
+          assertEquals(query.get('id'), 'eq.test-screening');
           assertEquals(query.get('updated_at'), 'eq.2026-10-01T00:00:00Z');
           assertEquals(query.get('status'), 'eq.pending');
           assertEquals(query.get('id_status'), 'eq.unverified');
@@ -102,6 +105,28 @@ Deno.test(
         assertEquals(response.status, expected);
       }
       assertEquals(updates.length, 3);
+      // A decision can land after submit but before this endpoint reads the
+      // screening. Even an exact match on an empty, retired list must fail.
+      for (screening of [
+        { ...original, status: 'approved', id_status: 'verified' },
+        { ...original, status: 'approved', id_status: 'verified', id_doc_paths: [] },
+        { ...original, status: 'rejected', id_status: 'failed' },
+        { ...original, status: 'expired' },
+        { ...original, status: 'needs_review', id_status: 'verified' },
+        { ...original, id_doc_paths: [] },
+      ]) {
+        const response = await handler(
+          new Request('https://test.local/screening-verify', {
+            method: 'POST',
+            headers: { Authorization: 'Bearer test-session' },
+            body: JSON.stringify({ id_doc_paths: screening.id_doc_paths }),
+          }),
+          {} as Deno.ServeHandlerInfo,
+        );
+        assertEquals(response.status, 409);
+      }
+      assertEquals(updates.length, 3);
+      screening = original;
       concurrentChange = true;
       const stale = await handler(
         new Request('https://test.local/screening-verify', {

@@ -76,17 +76,15 @@ details in public posts.
 
 ### Screening and document retention
 
-- [ ] Confirm the approved retention period and verify the scheduled job in
+- [ ] Verify the approved 30-day period and the scheduled job in
       staging and production. Exercise approval, rejection, pending review,
       replaced photos, abandoned uploads and account deletion with synthetic
       files. Prove the job deletes stored objects and leaves valid clearances
       intact. A 12-month clearance expiry alone does not delete documents.
 - [ ] Only after verifying the deployed job, set
-      `EXPO_PUBLIC_SCREENING_RETENTION_DAYS` to the matching value in the
+      `EXPO_PUBLIC_SCREENING_RETENTION_DAYS` to `30` in the
       iOS and web build environments. Use the same value when running
-      `npm run build:public-pages`. Allowed values are `0`, `7` and `30`.
-      Zero means the first cleanup after a final decision. Other values specify
-      the minimum number of days after the decision before cleanup.
+      `npm run build:public-pages`. Cleanup runs every 15 minutes. Photos become eligible 30 days after approval or rejection.
 - [ ] An unset or invalid value pauses new submissions in release clients.
       Users can check their status, and adopters with valid clearance can
       still request adoption. Verify server-side intake controls separately.
