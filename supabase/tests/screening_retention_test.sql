@@ -1,6 +1,6 @@
 -- Run in a disposable local project. pg_net will never send before rollback.
 begin;
-select plan(26);
+select plan(36);
 delete from private.screening_retention_config;
 delete from private.screening_retirements;
 delete from private.job_runs where job = 'purge_screening_docs';
@@ -53,9 +53,15 @@ select is(private.run_job('purge_screening_docs'), '{"enabled":false}'::jsonb,
 select throws_matching($$insert into private.screening_retention_config
   (retention_days, edge_url, webhook_secret) values
   (1,'https://test.supabase.co/functions/v1/purge-screening-docs',repeat('x',32))$$,
-  'check constraint','only approved periods are accepted');
+  'check constraint','only the approved period is accepted');
 insert into private.screening_retention_config(retention_days,edge_url,webhook_secret)
  values (30,'https://test.supabase.co/functions/v1/purge-screening-docs',repeat('x',32));
+select throws_matching($$update private.screening_retention_config set retention_days=0$$,
+  'check constraint','a decision cannot trigger immediate deletion');
+select throws_matching($$update private.screening_retention_config set retention_days=7$$,
+  'check constraint','seven-day cleanup cannot be enabled');
+select throws_matching($$update private.screening_retention_config set retention_days=31$$,
+  'check constraint','retention cannot be extended beyond 30 days');
 select ok((private.run_job('purge_screening_docs')->>'request_id') is not null,
   'due timers dispatch through the shared job runner');
 select is((select convert_from(body,'UTF8')::jsonb from net.http_request_queue
@@ -92,17 +98,52 @@ select ok(not exists(select 1 from private.screening_retirements
   where user_id=pg_temp.uid(1) and path is not null),'raw names are removed after success');
 select throws_matching($$update public.adopter_screenings set id_doc_paths=array[pg_temp.uid(1)||'/front.jpg']
   where user_id=pg_temp.uid(1)$$,'retired','retired object names cannot be reused after success');
-update private.screening_retention_config set retention_days=7;
+update private.screening_retirements set retired_at=now()-interval '30 days'+interval '1 second'
+ where user_id=pg_temp.uid(2);
+select is((select count(*)::int from public.claim_screening_doc_purge()),0,
+  'a rejected ID remains protected one second before the 30-day threshold');
+update private.screening_retirements set retired_at=now()-interval '30 days'
+ where user_id=pg_temp.uid(2);
 select results_eq($$select user_id from public.claim_screening_doc_purge()$$,
-  $$select pg_temp.uid(2)$$,'rejections are collected using the configured seven-day period');
+  $$select pg_temp.uid(2)$$,'rejections become eligible at exactly 30 days');
 update public.adopter_screenings set id_doc_paths=array[pg_temp.uid(3)||'/new.jpg']
   where user_id=pg_temp.uid(3);
 select is((select count(*)::int from public.claim_screening_doc_purge()),0,
   'replaced files also get their retention period');
-update private.screening_retention_config set retention_days=0;
+update private.screening_retirements set retired_at=now()-interval '30 days'
+ where user_id=pg_temp.uid(3);
 select results_eq($$select path from public.claim_screening_doc_purge()$$,
-  $$select pg_temp.uid(3)||'/front.jpg'$$,'zero means the first scheduled run');
+  $$select pg_temp.uid(3)||'/front.jpg'$$,'superseded evidence is collected after 30 days');
 select is((select id_doc_paths from public.adopter_screenings where user_id=pg_temp.uid(3)),
   array[pg_temp.uid(3)||'/new.jpg'],'the new pending file remains attached');
+
+-- A second decision can leave status unchanged. Simulate the first
+-- decision's time because now() is fixed within this test transaction.
+update public.adopter_screenings set status='approved', verified_at=now()-interval '30 days'
+  where user_id=pg_temp.uid(5);
+update private.screening_retirements set retired_at=now()-interval '30 days'
+  where user_id=pg_temp.uid(5);
+update public.adopter_screenings set status='approved', updated_at=now()
+  where user_id=pg_temp.uid(5);
+select is((select retired_at from private.screening_retirements where user_id=pg_temp.uid(5)),
+  now()-interval '30 days','a passive update does not extend retention');
+update public.adopter_screenings set verified_at=now(),expires_at=now()+interval '12 months'
+  where user_id=pg_temp.uid(5);
+select is((select retired_at from private.screening_retirements where user_id=pg_temp.uid(5)),
+  now(),'renewing an approval restarts the 30-day window');
+select is((select count(*)::int from public.claim_screening_doc_purge()),0,
+  'an earlier decision cannot cause early removal of a renewed ID');
+select set_config('request.jwt.claim.sub',pg_temp.uid(5)::text,true);
+select is((public.get_my_screening()).status::text,'approved','a renewed approval is still valid on read');
+update public.adopter_screenings set expires_at=now()-interval '1 second' where user_id=pg_temp.uid(5);
+update private.screening_retirements set retired_at=now()-interval '29 days' where user_id=pg_temp.uid(5);
+select ok((public.get_my_screening()).status='expired' and
+  (select retired_at=now()-interval '29 days' from private.screening_retirements where user_id=pg_temp.uid(5)),
+  'expiry preserves the date of the original decision');
+update public.adopter_screenings set status='rejected',reasons=array['reason'] where user_id=pg_temp.uid(5);
+update private.screening_retirements set retired_at=now()-interval '30 days' where user_id=pg_temp.uid(5);
+update public.adopter_screenings set reasons=array_append(reasons,'new decision') where user_id=pg_temp.uid(5);
+select is((select retired_at from private.screening_retirements where user_id=pg_temp.uid(5)),
+  now(),'a fresh rejection restarts the window even if the status is unchanged');
 select * from finish();
 rollback;

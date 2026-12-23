@@ -293,15 +293,17 @@ Migration 0045 installs a 15-minute cron schedule with no active policy. The
 one configuration row. No client setting can enable server deletion. Keep
 `EXPO_PUBLIC_SCREENING_RETENTION_DAYS` unset until this is verified.
 
-1. Obtain approval for the retention period. Allowed values are 0 (first
-   scheduled cleanup), 7, and 30 days after approval or rejection. Rehearse
+1. The owner approved 30 days after approval or rejection. The database
+   rejects any other period. Clearance still lasts 12 months. Rehearse
    the complete procedure with synthetic photos in a staging project first.
    Production deployment, migration, and enabling deletion each require
    explicit owner authorization. Existing decisions past the deadline become
    eligible at activation. Removing the policy cannot recover deleted photos.
 2. Generate a dedicated random webhook secret of at least 32 characters. Set
    `SCREENING_RETENTION_SECRET` in the project's Edge Function secrets and
-   deploy `purge-screening-docs` with the repository's `config.toml`. The
+   deploy `purge-screening-docs` with the repository's `config.toml`.
+   Include the matching `screening-verify` and `screening-webhook` updates
+   to protect final decisions from late or repeated verification requests. The
    gateway JWT check is off for this function. Only the dedicated secret
    authorizes the server request. Do not reuse the push secret or put this
    value in a client, a public environment variable, or a commit.
@@ -309,19 +311,17 @@ one configuration row. No client setting can enable server deletion. Keep
    database owner, inspect counts of eligible photos before activation.
 
    ```sql
-   select count(*) filter (where retired_at <= now() - interval '30 days') as due_30,
-          count(*) filter (where retired_at <= now() - interval '7 days') as due_7,
-          count(*) as due_0
-     from private.screening_retirements where path is not null;
+   select count(*) as due_30 from private.screening_retirements
+    where path is not null and retired_at <= now() - interval '30 days';
    ```
 
-4. Using a trusted connection with bound parameters, insert the approved
-   number of days, the project's HTTPS URL ending in
+4. Using a trusted connection with bound parameters, use the fixed
+   30-day period, the project's HTTPS URL ending in
    `/functions/v1/purge-screening-docs`, and the matching secret.
 
    ```sql
    insert into private.screening_retention_config
-     (retention_days, edge_url, webhook_secret) values ($1, $2, $3);
+     (retention_days, edge_url, webhook_secret) values (30, $1, $2);
    ```
 
 5. Verify the scheduled run against a due test photo and one still in review.
@@ -341,7 +341,9 @@ digest remains until account deletion to prevent a delayed worker from
 removing a replacement photo.
 
 Pending reviews and requests for more information suspend deletion of their
-current evidence. Superseded attachments count from replacement or an earlier
+current evidence. A renewed decision starts a new 30-day window. Reading
+a status, expiring a clearance or receiving a duplicate verification callback
+does not reset the timer. Superseded attachments count from replacement or an earlier
 decision. The timer applies to submitted photos. Files uploaded but never
 submitted, or replaced before 0045, have no recorded decision and require
 separate reconciliation. Account erasure still removes all uploads. Existing

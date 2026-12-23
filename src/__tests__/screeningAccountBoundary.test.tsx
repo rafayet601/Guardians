@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import ScreeningScreen from '../../app/adopt/screening';
 import { submitScreening, uploadScreeningDoc } from '@/api/screening';
 import { createAccountCacheBoundary } from '@/lib/accountCache';
+import { notify } from '@/lib/dialog';
 import type { AdopterScreening } from '@/types/models';
 
 let mockUserId = 'alice';
@@ -148,6 +149,46 @@ beforeEach(async () => {
 afterEach(() => {
   act(() => root.unmount());
   client.clear();
+});
+
+async function submitExistingAnswers() {
+  await act(async () => {
+    container.querySelector<HTMLInputElement>('[aria-label^="I consent to"]')?.click();
+    button('Submit background check').click();
+  });
+  expect(submitScreening).toHaveBeenCalledTimes(1);
+}
+
+test.each(['approved', 'rejected'] as const)(
+  'a submission returned as %s does not restart verification',
+  async (status) => {
+    const decided: AdopterScreening = {
+      ...mockScreening!,
+      status,
+      id_status: status === 'approved' ? 'verified' : 'failed',
+    };
+    jest.mocked(submitScreening).mockResolvedValueOnce(decided);
+    mockRefetch.mockResolvedValueOnce({ isSuccess: true, data: decided });
+    await submitExistingAnswers();
+    expect(mockVerify).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledWith(
+      expect.stringContaining(status === 'approved' ? 'Cleared' : 'Could not approve'),
+      status === 'approved' ? undefined : expect.any(String),
+    );
+  },
+);
+
+test('a moderator decision during verification takes precedence over a stale session error', async () => {
+  jest.mocked(submitScreening).mockResolvedValueOnce(mockScreening!);
+  mockVerify.mockRejectedValueOnce(new Error('Screening already reviewed'));
+  mockRefetch.mockResolvedValueOnce({
+    isSuccess: true,
+    data: { ...mockScreening, status: 'approved', id_status: 'verified', id_doc_paths: [] },
+  });
+  await submitExistingAnswers();
+  expect(mockVerify).toHaveBeenCalledWith(['alice/existing.jpg']);
+  expect(notify).toHaveBeenCalledWith(expect.stringContaining('Cleared'), undefined);
+  expect(mockRouter.back).not.toHaveBeenCalled();
 });
 
 test('paused screening keeps direct links read-only and preserves current clearance', async () => {

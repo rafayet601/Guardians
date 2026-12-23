@@ -1,9 +1,9 @@
 -- 0045: remove ID photos via Storage, never by deleting storage.objects rows.
 -- No configuration row ships. The existing job runner stays inert until an
--- operator approves a policy and sets up the matching Edge Function (README).
+-- operator verifies the matching Edge Function and enables cleanup (README).
 create table private.screening_retention_config (
   singleton boolean primary key default true check (singleton),
-  retention_days integer not null check (retention_days in (0, 7, 30)),
+  retention_days integer not null default 30 check (retention_days = 30),
   edge_url text not null check (edge_url ~ '^https://[a-z0-9-]+[.]supabase[.]co/functions/v1/purge-screening-docs$'),
   webhook_secret text not null check (length(btrim(webhook_secret)) >= 32)
 );
@@ -45,6 +45,28 @@ select distinct s.user_id, sha256(convert_to(p, 'UTF8')), p,
 from public.adopter_screenings s cross join lateral unnest(s.id_doc_paths) p
 where s.status in ('approved', 'rejected', 'expired');
 
+-- Serialize lazy expiry with resubmission, review and the cleanup worker.
+-- A read of a stale approval must never expire a newer decision.
+create or replace function public.get_my_screening()
+returns public.adopter_screenings
+language plpgsql security definer set search_path = '' as $$
+declare
+  result_row public.adopter_screenings;
+begin
+  if auth.uid() is null then raise exception 'Not authenticated'; end if;
+  select * into result_row from public.adopter_screenings
+    where user_id = auth.uid() for update;
+  if not found then return null; end if;
+  if result_row.status = 'approved' and result_row.expires_at <= now() then
+    update public.adopter_screenings set status = 'expired', updated_at = now()
+      where id = result_row.id returning * into result_row;
+  end if;
+  return result_row;
+end;
+$$;
+revoke execute on function public.get_my_screening() from public, anon;
+grant execute on function public.get_my_screening() to authenticated;
+
 create function private.track_screening_retirements()
 returns trigger language plpgsql security definer set search_path = '' as $$
 declare
@@ -69,8 +91,18 @@ begin
     if new.status in ('approved', 'rejected', 'expired') then
       insert into private.screening_retirements (user_id, path_hash, path)
         values (new.user_id, k, p)
+        -- A new review can reach the same decision. Approval stamps a
+        -- verification time, rejection appends a reason, and an automatic
+        -- rejection on resubmission records fresh consent. Expiry, passive
+        -- writes and removal of another photo never extend a deadline.
         on conflict (path_hash) do update set retired_at = now()
-          where old.status is distinct from new.status and new.status <> 'expired';
+          where new.status <> 'expired' and (
+            old.status is distinct from new.status
+            or (new.status = 'approved' and old.verified_at is distinct from new.verified_at)
+            or (new.status = 'rejected' and (
+              old.reasons is distinct from new.reasons or old.consent_at is distinct from new.consent_at
+            ))
+          );
     else
       delete from private.screening_retirements where path_hash = k;
     end if;
@@ -79,7 +111,7 @@ begin
 end;
 $$;
 revoke execute on function private.track_screening_retirements() from public, anon, authenticated;
-create trigger track_screening_retirements after insert or update of id_doc_paths, status
+create trigger track_screening_retirements after insert or update of id_doc_paths, status, verified_at, reasons, consent_at
 on public.adopter_screenings for each row execute function private.track_screening_retirements();
 
 -- Keep 0035's full evidence reset. Exempt only a final, unchanged screening
