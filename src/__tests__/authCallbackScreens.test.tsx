@@ -192,7 +192,7 @@ it('reads the complete browser URL and scrubs authentication credentials after p
   expect(initialUrl).not.toHaveBeenCalled();
   scrubAuthCallbackUrl(fullUrl);
   expect(mockRouter.setParams).toHaveBeenCalledWith(
-    expect.objectContaining({ code: undefined, token_hash: undefined, '#': undefined }),
+    expect.objectContaining({ code: undefined, token_hash: undefined, '#': '' }),
   );
   expect(window.location.pathname + window.location.search + window.location.hash).toBe(
     '/reset?next=home',

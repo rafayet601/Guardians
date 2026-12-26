@@ -97,7 +97,8 @@ export function scrubAuthCallbackUrl(processedUrl?: string | null): void {
     // protected screens. Clear consumed credentials from its route state too.
     router.setParams({
       ...Object.fromEntries(AUTH_PARAMS.map((key) => [key, undefined])),
-      '#': url.hash.slice(1) || undefined,
+      // Expo serializes an undefined fragment as the literal "#undefined".
+      '#': url.hash.slice(1),
     });
   } catch {
     // An unavailable browser history API must not invalidate an established session.
