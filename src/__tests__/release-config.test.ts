@@ -117,3 +117,33 @@ test('a web release only permits a pause or the approved 30-day retention settin
     ).toEqual([]);
   }
 });
+
+test('the browser artifact must contain the expected configuration and no private or fixture files', () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = require('node:fs');
+  const { tmpdir } = require('node:os');
+  const { join } = require('node:path');
+  const { verifyWebExport } = require('../../scripts/verify-web-export.cjs');
+  const out = mkdtempSync(join(tmpdir(), 'guardians-bundle-check-'));
+  const entry = '/_expo/static/js/web/entry-hash.js';
+  const env = { ...configured, SUPABASE_SERVICE_ROLE_KEY: 'sensitive-fixture-never-print' };
+  const validate = () => verifyWebExport(out, env);
+  try {
+    mkdirSync(join(out, '_expo/static/js/web'), { recursive: true });
+    writeFileSync(join(out, 'index.html'), `<script src="${entry}" defer></script>`);
+    expect(validate).toThrow('Missing web entry');
+    writeFileSync(join(out, entry), '');
+    expect(validate).toThrow('EXPO_PUBLIC_SUPABASE_URL');
+    writeFileSync(join(out, entry), JSON.stringify(configured));
+    expect(validate()).toBe(entry);
+    const other = join(out, 'chunk.js');
+    writeFileSync(other, 'https://release-test.supabase.co');
+    expect(validate).toThrow('Test or privileged');
+    writeFileSync(other, env.SUPABASE_SERVICE_ROLE_KEY);
+    expect(validate).toThrow('Privileged configuration detected');
+    writeFileSync(other, '');
+    writeFileSync(join(out, 'chunk.js.map'), '');
+    expect(validate).toThrow('source maps');
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+});

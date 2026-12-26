@@ -75,7 +75,10 @@ test('a Guardian can retry a failed update and the reporter sees the rescue thro
     await expect.poll(() => dialogs.some((d) => d.includes('Could not post'))).toBe(true);
     await expect(input).toHaveValue(note);
     expect(updates).toHaveLength(0);
-    await send.click();
+    // Expo's development error toast covers the bottom of the viewport
+    // during a simulated outage. Retry using the button's keyboard action.
+    await expect(send).toBeEnabled();
+    await send.press('Enter');
     await expect(input).toHaveValue('');
     await expect(page.getByText(note, { exact: true })).toHaveCount(1);
     const comment = { sighting_id: SIGHTING_ID, author_id: ME, type: 'comment', body: note };

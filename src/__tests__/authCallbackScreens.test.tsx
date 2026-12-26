@@ -10,11 +10,14 @@ import ResetScreen from '../../app/reset';
 import { scrubAuthCallbackUrl, useAuthCallbackUrl } from '@/hooks/useAuthCallbackUrl';
 import { recoveryUserFromUrl, sessionFromUrl } from '@/lib/authLink';
 
-const mockRouter = { replace: jest.fn() };
+const mockRouter = { replace: jest.fn(), setParams: jest.fn() };
 let mockRouteParams: Record<string, string | string[]> = {};
 const mockUpdatePassword = jest.fn();
 let mockSessionUserId = 'existing';
 jest.mock('expo-router', () => ({
+  get router() {
+    return mockRouter;
+  },
   useRouter: () => mockRouter,
   useLocalSearchParams: () => mockRouteParams,
 }));
@@ -188,6 +191,9 @@ it('reads the complete browser URL and scrubs authentication credentials after p
   expect(result).toEqual({ ready: true, url: fullUrl });
   expect(initialUrl).not.toHaveBeenCalled();
   scrubAuthCallbackUrl(fullUrl);
+  expect(mockRouter.setParams).toHaveBeenCalledWith(
+    expect.objectContaining({ code: undefined, token_hash: undefined, '#': undefined }),
+  );
   expect(window.location.pathname + window.location.search + window.location.hash).toBe(
     '/reset?next=home',
   );
