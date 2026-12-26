@@ -73,6 +73,7 @@ type Sighting = ReturnType<typeof sighting>;
 export async function signIn(
   page: Page,
   options: {
+    user?: typeof USER;
     sighting?: Sighting | (() => Sighting);
     rpc?: Record<string, RpcHandler>;
     blocks?: unknown[];
@@ -80,6 +81,7 @@ export async function signIn(
     tables?: Record<string, () => unknown>;
   } = {},
 ) {
+  const actor = options.user ?? USER;
   const calls: Call[] = [];
   await page.route(API, async (route) => {
     const request = route.request();
@@ -106,7 +108,7 @@ export async function signIn(
       }
       return route.fulfill({ json: fn === 'is_moderator' ? false : [] });
     }
-    if (path.endsWith('/auth/v1/user')) return route.fulfill({ json: USER });
+    if (path.endsWith('/auth/v1/user')) return route.fulfill({ json: actor });
     if (path.endsWith('/user_blocks')) return route.fulfill({ json: options.blocks ?? [] });
     const table = path.split('/rest/v1/')[1];
     if (table && options.tables?.[table] && request.method() === 'GET') {
@@ -146,7 +148,7 @@ export async function signIn(
     }
     if (path.endsWith('/profiles')) {
       return route.fulfill({
-        json: { ...USER, username: 'Flow tester', points: 0, level: 1, is_guardian: true },
+        json: { ...actor, username: 'Flow tester', points: 0, level: 1, is_guardian: true },
       });
     }
     return route.fulfill({ json: [] });
@@ -164,6 +166,6 @@ export async function signIn(
     );
     localStorage.setItem('@guardians/primer_location', '1');
     localStorage.setItem(`@guardians/primer_notifications/${user.id}`, '1');
-  }, USER);
+  }, actor);
   return { calls };
 }

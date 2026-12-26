@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import * as Location from 'expo-location';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
@@ -27,6 +26,12 @@ import { useNearbySightings } from '@/hooks/useSightings';
 import { useCurrentLocation } from '@/hooks/useLocation';
 import { withoutBlocked } from '@/lib/blocking';
 import { confirmAsync, notify } from '@/lib/dialog';
+import {
+  coordinateHint,
+  coordinatePlaceholder,
+  readLocationPermission,
+  resolveMapPlace,
+} from '@/lib/mapLocation';
 import { hasPrimerBeenShown, markPrimerShown, trackPermissionResult } from '@/lib/permissions';
 import { refreshPushHomeArea } from '@/lib/push';
 import { requestPushPrompt } from '@/lib/pushPrompt';
@@ -114,7 +119,7 @@ export default function MapScreen() {
     let active = true;
     (async () => {
       try {
-        const perm = await Location.getForegroundPermissionsAsync();
+        const perm = await readLocationPermission();
         if (!active) return;
         if (perm.granted) {
           void request();
@@ -189,7 +194,7 @@ export default function MapScreen() {
     if (locationActionPending.current || locationStatus === 'loading') return;
     locationActionPending.current = true;
     try {
-      const permission = await Location.getForegroundPermissionsAsync();
+      const permission = await readLocationPermission();
       if (!permission.granted && !permission.canAskAgain) {
         if (Platform.OS === 'web') {
           notify(
@@ -230,9 +235,13 @@ export default function MapScreen() {
     if (!q || searching) return;
     setSearching(true);
     try {
-      const results = await Location.geocodeAsync(q);
-      if (results[0]) {
-        const r = regionForRadius(results[0].latitude, results[0].longitude, 3000);
+      const result = await resolveMapPlace(q);
+      if (!result && Platform.OS === 'web') {
+        notify('Check the coordinates', coordinateHint);
+        return;
+      }
+      if (result) {
+        const r = regionForRadius(result.latitude, result.longitude, 3000);
         setRegion(r);
         setBrowsingElsewhere(true);
         mapRef.current?.animateToRegion(r, 600);
@@ -371,6 +380,7 @@ export default function MapScreen() {
             onChangeText={setQuery}
             onSubmit={onSearch}
             submitting={searching}
+            placeholder={Platform.OS === 'web' ? coordinatePlaceholder : undefined}
           />
         </View>
         <ScrollView

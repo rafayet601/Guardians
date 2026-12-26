@@ -16,7 +16,8 @@ const AUTH_KEYS = ['code', 'token_hash', 'type', 'access_token', 'refresh_token'
 const MAX_URL_LENGTH = 16_384;
 const MAX_EXCHANGES = 32;
 const EXCHANGE_TTL_MS = 5 * 60_000;
-type Exchange = { promise: Promise<boolean>; pending: boolean; expiresAt: number; userId?: string };
+type Identity = { userId: string; recovery: boolean };
+type Exchange = { promise: Promise<Identity | null>; pending: boolean; expiresAt: number };
 const exchanges = new Map<string, Exchange>();
 
 function isEmailType(value: string | undefined): value is EmailOtpType {
@@ -45,7 +46,7 @@ function parseAuthParams(url: string): Map<string, string> | null {
 }
 
 /** PKCE codes are single use; duplicate callback renders share the same exchange. */
-function exchangeCode(code: string): Promise<boolean> {
+function exchangeCode(code: string): Promise<Identity | null> {
   const now = Date.now();
   for (const [key, entry] of exchanges) {
     if (!entry.pending && entry.expiresAt <= now) exchanges.delete(key);
@@ -54,21 +55,18 @@ function exchangeCode(code: string): Promise<boolean> {
   if (existing) {
     if (existing.pending) return existing.promise;
     // A consumed code must not report a new sign-in after logout/account switch.
-    return supabase.auth
-      .getSession()
-      .then(
-        ({ data, error }) =>
-          !error && !!existing.userId && data.session?.user.id === existing.userId,
-      )
-      .catch(() => false);
+    return existing.promise.then(async (identity) => {
+      const { data, error } = await supabase.auth.getSession();
+      return !error && identity && data.session?.user.id === identity.userId ? identity : null;
+    });
   }
   if (exchanges.size >= MAX_EXCHANGES) {
     const completed = [...exchanges].find(([, entry]) => !entry.pending);
     if (completed) exchanges.delete(completed[0]);
-    else return Promise.resolve(false);
+    else return Promise.resolve(null);
   }
   const entry: Exchange = {
-    promise: Promise.resolve(false),
+    promise: Promise.resolve(null),
     pending: true,
     expiresAt: now + EXCHANGE_TTL_MS,
   };
@@ -76,10 +74,14 @@ function exchangeCode(code: string): Promise<boolean> {
   entry.promise = Promise.resolve()
     .then(() => supabase.auth.exchangeCodeForSession(code))
     .then(({ data, error }) => {
-      entry.userId = data.session?.user.id;
-      return !error && !!entry.userId;
+      const userId = data.session?.user.id;
+      if (error || !userId) return null;
+      // Supabase JS reads this marker from its stored PKCE verifier. A URL
+      // parameter alone must never turn a sign-in code into a reset link.
+      const recovery = 'redirectType' in data && data.redirectType === 'recovery';
+      return { userId, recovery };
     })
-    .catch(() => false)
+    .catch(() => null)
     .then((ok) => {
       entry.pending = false;
       entry.expiresAt = Date.now() + EXCHANGE_TTL_MS;
@@ -92,23 +94,20 @@ function exchangeCode(code: string): Promise<boolean> {
 
 /**
  * Establish a session without logging credentials or provider errors. Typed
- * email links must match the caller's purpose. PKCE codes have no purpose
- * field: the callback route and Supabase's stored verifier bind them.
+ * email links must match the caller's purpose. For PKCE use the verifier's
+ * recovery marker even when the code was previously exchanged on another route.
  * OAuth requires PKCE; existing email implicit/token-hash links stay supported.
  * Failed exchanges can be retried; successful codes are cached briefly.
  */
-export async function sessionFromUrl(
-  url: string,
-  expectedPurpose?: AuthLinkPurpose,
-): Promise<boolean> {
+async function userFromUrl(url: string, expectedPurpose?: AuthLinkPurpose): Promise<string | null> {
   try {
     const p = parseAuthParams(url);
-    if (!p) return false;
+    if (!p) return null;
     const type = p.get('type');
-    if (type !== undefined && !isEmailType(type)) return false;
-    if (expectedPurpose === 'oauth' && type !== undefined) return false;
-    if (expectedPurpose === 'recovery' && type !== undefined && type !== 'recovery') return false;
-    if (expectedPurpose === 'confirmation' && type === 'recovery') return false;
+    if (type !== undefined && !isEmailType(type)) return null;
+    if (expectedPurpose === 'oauth' && type !== undefined) return null;
+    if (expectedPurpose === 'recovery' && type !== undefined && type !== 'recovery') return null;
+    if (expectedPurpose === 'confirmation' && type === 'recovery') return null;
 
     const code = p.get('code');
     const tokenHash = p.get('token_hash');
@@ -118,24 +117,41 @@ export async function sessionFromUrl(
       Number(p.has('code')) +
       Number(p.has('token_hash')) +
       Number(p.has('access_token') || p.has('refresh_token'));
-    if (shapes !== 1) return false;
+    if (shapes !== 1) return null;
 
-    if (code) return exchangeCode(code);
-    if (expectedPurpose === 'oauth') return false;
-    if (expectedPurpose && !isEmailType(type)) return false;
+    if (code) {
+      const identity = await exchangeCode(code);
+      if (!identity) return null;
+      if (expectedPurpose && identity.recovery !== (expectedPurpose === 'recovery')) return null;
+      return identity.userId;
+    }
+    if (expectedPurpose === 'oauth') return null;
+    if (expectedPurpose && !isEmailType(type)) return null;
     if (accessToken && refreshToken) {
-      const { error } = await supabase.auth.setSession({
+      const { data, error } = await supabase.auth.setSession({
         access_token: accessToken,
         refresh_token: refreshToken,
       });
-      return !error;
+      return error ? null : (data.session?.user.id ?? null);
     }
     if (tokenHash && isEmailType(type)) {
-      const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
-      return !error;
+      const { data, error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
+      return error ? null : (data.session?.user.id ?? null);
     }
-    return false;
+    return null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+export async function sessionFromUrl(
+  url: string,
+  expectedPurpose?: AuthLinkPurpose,
+): Promise<boolean> {
+  return !!(await userFromUrl(url, expectedPurpose));
+}
+
+/** Bind the reset form to the account returned by the exchange, never an ambient session. */
+export function recoveryUserFromUrl(url: string): Promise<string | null> {
+  return userFromUrl(url, 'recovery');
 }

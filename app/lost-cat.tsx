@@ -3,7 +3,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
-import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -26,6 +25,12 @@ import {
 import { useCurrentLocation } from '@/hooks/useLocation';
 import { captureAccountCacheGuard } from '@/lib/accountCache';
 import { choosePhotoSource, confirmAsync, notify, type PhotoSource } from '@/lib/dialog';
+import {
+  coordinateHint,
+  coordinatePlaceholder,
+  readLocationPermission,
+  resolveMapPlace,
+} from '@/lib/mapLocation';
 import { getErrorMessage } from '@/lib/errors';
 import {
   hasPrimerBeenShown,
@@ -132,15 +137,17 @@ function LostCatForm() {
   useEffect(() => {
     let active = true;
     (async () => {
-      const perm = await Location.getForegroundPermissionsAsync();
+      const perm = await readLocationPermission();
       if (!active) return;
-      if (perm.granted || !perm.canAskAgain) {
+      if (perm.granted) {
         void request();
         return;
       }
       const shown = await hasPrimerBeenShown('location');
-      if (active && !shown) setLocationPrimerVisible(true);
-    })();
+      if (active && !shown && perm.canAskAgain) setLocationPrimerVisible(true);
+    })().catch(() => {
+      // The owner can still specify the last-seen area manually.
+    });
     return () => {
       active = false;
     };
@@ -171,9 +178,14 @@ function LostCatForm() {
     if (!q || searchingPlace) return;
     setSearchingPlace(true);
     try {
-      const results = await Location.geocodeAsync(q);
-      if (results[0]) {
-        setPlace({ lat: results[0].latitude, lng: results[0].longitude, label: q });
+      const result = await resolveMapPlace(q);
+      if (!result && Platform.OS === 'web') {
+        notify('Check the coordinates', coordinateHint);
+        return;
+      }
+      if (result) {
+        setPlace({ lat: result.latitude, lng: result.longitude, label: q });
+        if (Platform.OS === 'web') setPlaceQuery('');
       } else {
         notify('Place not found', 'Try a more specific street or area.');
       }
@@ -252,6 +264,10 @@ function LostCatForm() {
 
   const submit = async () => {
     if (submitting) return;
+    if (Platform.OS === 'web' && placeQuery.trim()) {
+      notify('Confirm the last-seen area', 'Set or clear the coordinates before posting.');
+      return;
+    }
     if (!photo?.base64) {
       notify('Photo required', 'Please add a photo of your cat so we can match sightings.');
       return;
@@ -262,7 +278,9 @@ function LostCatForm() {
     if (!where) {
       notify(
         'Where were they last seen?',
-        'Search for the street or area, or allow location and tap "Use my location".',
+        Platform.OS === 'web'
+          ? 'Paste coordinates or choose Use my location.'
+          : 'Search for the street or area, or allow location and tap "Use my location".',
       );
       return;
     }
@@ -360,7 +378,12 @@ function LostCatForm() {
               </PressableScale>
             )}
           </View>
-          {(status === 'denied' || status === 'unavailable') && !place ? (
+          {Platform.OS === 'web' ? (
+            <Text variant="small" muted>
+              {status === 'denied' || status === 'unavailable' ? 'Location unavailable. ' : ''}
+              Paste the last-seen coordinates from your map app, then choose Set location.
+            </Text>
+          ) : (status === 'denied' || status === 'unavailable') && !place ? (
             <Text variant="small" color={colors.danger}>
               {status === 'denied'
                 ? 'Location access is off. Search for the street or area where they were last seen instead.'
@@ -372,7 +395,9 @@ function LostCatForm() {
             onChangeText={setPlaceQuery}
             onSubmit={searchPlace}
             submitting={searchingPlace}
-            placeholder="Search for the street or area"
+            placeholder={
+              Platform.OS === 'web' ? coordinatePlaceholder : 'Search for the street or area'
+            }
           />
           {place && coords ? (
             <Pressable onPress={() => setPlace(null)} hitSlop={8} style={styles.photoRemoveRow}>

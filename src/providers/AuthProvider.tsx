@@ -3,6 +3,7 @@ import type { Session, User } from '@supabase/supabase-js';
 import * as Linking from 'expo-linking';
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 
+import { updateRecoveredPassword } from '@/api/auth';
 import { captureAccountCacheGuard, createAccountCacheBoundary } from '@/lib/accountCache';
 import { setPushAccount, unregisterForPush } from '@/lib/push';
 import { captureError, track } from '@/lib/observability';
@@ -24,7 +25,7 @@ interface AuthContextValue {
   signOut: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   resendConfirmation: (email: string) => Promise<void>;
-  updatePassword: (password: string) => Promise<void>;
+  updatePassword: (password: string, recoveryUserId: string) => Promise<void>;
   deleteAccount: () => Promise<void>;
 }
 
@@ -120,9 +121,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         });
         if (error) throw error;
       },
-      async updatePassword(password) {
-        const { error } = await supabase.auth.updateUser({ password });
+      async updatePassword(password, recoveryUserId) {
+        const sessionChanged = () =>
+          Object.assign(new Error('This reset session is no longer active.'), {
+            code: 'recovery_session_changed',
+          });
+        if (!isCurrentSession() || !recoveryUserId || session?.user.id !== recoveryUserId)
+          throw sessionChanged();
+        // A browser tab can update shared storage before its auth event arrives.
+        const { data, error } = await supabase.auth.getSession();
         if (error) throw error;
+        const current = data.session;
+        if (!isCurrentSession() || current?.user.id !== recoveryUserId || !current.access_token)
+          throw sessionChanged();
+        await updateRecoveredPassword(recoveryUserId, current.access_token, password);
       },
       async deleteAccount() {
         // Permanently deletes the auth user (cascades all data) via the

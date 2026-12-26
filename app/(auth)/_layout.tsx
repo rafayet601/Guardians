@@ -9,6 +9,8 @@ export default function AuthLayout() {
         headerShown: false,
         contentStyle: { backgroundColor: colors.background },
       }}
-    />
+    >
+      <Stack.Screen name="welcome" />
+    </Stack>
   );
 }

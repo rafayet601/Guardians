@@ -3,11 +3,13 @@ import { useEffect } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
+import { updateRecoveredPassword } from '@/api/auth';
 import { setPushAccount, unregisterForPush } from '@/lib/push';
 import { queryClient } from '@/lib/queryClient';
 import { supabase } from '@/lib/supabase';
 import { AuthProvider, useAuth } from '@/providers/AuthProvider';
 
+jest.mock('@/api/auth', () => ({ updateRecoveredPassword: jest.fn() }));
 jest.mock('@/lib/supabase', () => ({
   supabase: {
     auth: {
@@ -233,3 +235,31 @@ test.each(['returned', 'thrown'] as const)(
     );
   },
 );
+
+test('updating a recovered password requires the active account and its current token', async () => {
+  await act(async () => listener('PASSWORD_RECOVERY', session('alice')));
+  (supabase.auth.getSession as jest.Mock).mockResolvedValueOnce({
+    data: { session: { ...session('alice'), access_token: 'synthetic-refresh' } },
+    error: null,
+  });
+  await auth.updatePassword('fixture-only', 'alice');
+  expect(updateRecoveredPassword).toHaveBeenCalledWith(
+    'alice',
+    'synthetic-refresh',
+    'fixture-only',
+  );
+});
+
+test('a stale password form cannot target the active account or a newer tab session', async () => {
+  await act(async () => listener('PASSWORD_RECOVERY', session('alice')));
+  const original = auth.updatePassword;
+  (supabase.auth.getSession as jest.Mock).mockResolvedValueOnce({
+    data: { session: session('bob') },
+    error: null,
+  });
+  await expect(original('fixture-only', 'alice')).rejects.toThrow('no longer active');
+  await act(async () => listener('SIGNED_IN', session('bob')));
+  await expect(original('fixture-only', 'alice')).rejects.toThrow('no longer active');
+  await expect(auth.updatePassword('fixture-only', 'alice')).rejects.toThrow('no longer active');
+  expect(updateRecoveredPassword).not.toHaveBeenCalled();
+});

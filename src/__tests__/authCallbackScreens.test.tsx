@@ -8,11 +8,12 @@ import { URL as NodeURL, URLSearchParams as NodeURLSearchParams } from 'node:url
 import ConfirmScreen from '../../app/confirm';
 import ResetScreen from '../../app/reset';
 import { scrubAuthCallbackUrl, useAuthCallbackUrl } from '@/hooks/useAuthCallbackUrl';
-import { sessionFromUrl } from '@/lib/authLink';
+import { recoveryUserFromUrl, sessionFromUrl } from '@/lib/authLink';
 
 const mockRouter = { replace: jest.fn() };
 let mockRouteParams: Record<string, string | string[]> = {};
 const mockUpdatePassword = jest.fn();
+let mockSessionUserId = 'existing';
 jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
   useLocalSearchParams: () => mockRouteParams,
@@ -22,9 +23,12 @@ jest.mock('expo-linking', () => ({
   getLinkingURL: jest.fn(),
   addEventListener: jest.fn(),
 }));
-jest.mock('@/lib/authLink', () => ({ sessionFromUrl: jest.fn() }));
+jest.mock('@/lib/authLink', () => ({ recoveryUserFromUrl: jest.fn(), sessionFromUrl: jest.fn() }));
 jest.mock('@/providers/AuthProvider', () => ({
-  useAuth: () => ({ session: { user: { id: 'existing' } }, updatePassword: mockUpdatePassword }),
+  useAuth: () => ({
+    session: { user: { id: mockSessionUserId } },
+    updatePassword: mockUpdatePassword,
+  }),
 }));
 jest.mock('@/lib/dialog', () => ({ notify: jest.fn() }));
 jest.mock('react-native', () => {
@@ -53,6 +57,7 @@ let root: Root;
 let container: HTMLDivElement;
 const initialUrl = jest.mocked(Linking.getInitialURL);
 const exchange = jest.mocked(sessionFromUrl);
+const recover = jest.mocked(recoveryUserFromUrl);
 const subscription = jest.mocked(Linking.addEventListener);
 
 beforeAll(() => {
@@ -71,6 +76,8 @@ beforeEach(() => {
   Object.defineProperty(Platform, 'OS', { value: 'ios', configurable: true });
   initialUrl.mockResolvedValue(null);
   exchange.mockResolvedValue(false);
+  recover.mockResolvedValue(null);
+  mockSessionUserId = 'existing';
   subscription.mockReturnValue({ remove: jest.fn() } as unknown as ReturnType<
     typeof Linking.addEventListener
   >);
@@ -109,19 +116,19 @@ it('does not let an existing session authorize an invalid recovery URL', async (
   });
   expect(container.textContent).toContain('Reset link could not be verified');
   expect(container.textContent).not.toContain('Choose a new password');
-  expect(exchange).toHaveBeenCalledWith('guardians://reset?error=expired', 'recovery');
+  expect(recover).toHaveBeenCalledWith('guardians://reset?error=expired');
 });
 
 it('does not re-exchange an accepted recovery token on a render and preserves the password form', async () => {
   initialUrl.mockResolvedValue('guardians://reset?code=example');
-  exchange.mockResolvedValueOnce(true);
+  recover.mockResolvedValueOnce('existing');
   await act(async () => {
     root.render(<ResetScreen />);
   });
   await act(async () => {
     root.render(<ResetScreen />);
   });
-  expect(exchange).toHaveBeenCalledTimes(1);
+  expect(recover).toHaveBeenCalledTimes(1);
   expect(container.textContent).toContain('Choose a new password');
   expect(container.querySelectorAll('input')).toHaveLength(2);
 });
@@ -220,11 +227,29 @@ it('recovers a warm implicit callback from the SDK56 native link cache', async (
   const currentLink = 'guardians://reset#access_token=current&refresh_token=current&type=recovery';
   jest.mocked(Linking.getLinkingURL).mockReturnValue(currentLink);
   initialUrl.mockResolvedValue('guardians://confirm?code=old-launch');
-  exchange.mockResolvedValueOnce(true);
+  recover.mockResolvedValueOnce('existing');
   await act(async () => {
     root.render(<ResetScreen />);
   });
-  expect(exchange).toHaveBeenCalledWith(currentLink, 'recovery');
+  expect(recover).toHaveBeenCalledWith(currentLink);
   expect(initialUrl).not.toHaveBeenCalled();
   expect(container.textContent).toContain('Choose a new password');
+});
+
+it('closes the password form when another browser tab signs into a different account', async () => {
+  Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true });
+  window.history.replaceState(null, '', '/reset?code=synthetic');
+  recover.mockResolvedValueOnce('existing');
+  await act(async () => {
+    root.render(<ResetScreen />);
+  });
+  expect(container.querySelectorAll('input')).toHaveLength(2);
+  expect(window.location.search).toBe('');
+  mockSessionUserId = 'different';
+  await act(async () => {
+    root.render(<ResetScreen />);
+  });
+  expect(container.querySelectorAll('input')).toHaveLength(0);
+  expect(mockUpdatePassword).not.toHaveBeenCalled();
+  expect(recover).toHaveBeenCalledTimes(1);
 });

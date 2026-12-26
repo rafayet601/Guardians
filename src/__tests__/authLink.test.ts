@@ -1,4 +1,4 @@
-import { sessionFromUrl, type AuthLinkPurpose } from '@/lib/authLink';
+import { recoveryUserFromUrl, sessionFromUrl, type AuthLinkPurpose } from '@/lib/authLink';
 import { supabase } from '@/lib/supabase';
 
 jest.mock('@/lib/supabase', () => ({
@@ -149,4 +149,34 @@ test('successful deduplication expires and has a bounded entry count', async () 
 test('rejects oversized callback input', async () => {
   expect(await sessionFromUrl(`guardians://callback?code=${'x'.repeat(16_384)}`)).toBe(false);
   expect(exchange).not.toHaveBeenCalled();
+});
+
+test('status of a PKCE reset comes from the stored verifier even after a deduplicated exchange', async () => {
+  exchange.mockResolvedValueOnce({
+    data: { ...success.data, redirectType: 'recovery' },
+    error: null,
+  });
+  const url = 'https://example.test/reset?code=real-reset';
+  expect(await recoveryUserFromUrl(url)).toBe('user-a');
+  expect(await sessionFromUrl(url, 'confirmation')).toBe(false);
+  expect(await sessionFromUrl(url, 'oauth')).toBe(false);
+  expect(await recoveryUserFromUrl(url)).toBe('user-a');
+  expect(exchange).toHaveBeenCalledTimes(1);
+});
+
+test('changing the route or type of a non-recovery code cannot open the password form', async () => {
+  expect(await sessionFromUrl('https://example.test/confirm?code=signin', 'confirmation')).toBe(
+    true,
+  );
+  expect(
+    await recoveryUserFromUrl('https://example.test/reset?code=signin&type=recovery'),
+  ).toBeNull();
+  expect(exchange).toHaveBeenCalledTimes(1);
+});
+
+test('missing recovery sessions are not accepted, even when the SDK returned no error', async () => {
+  verify.mockResolvedValueOnce({ data: { session: null }, error: null });
+  const url = 'https://example.test/reset?token_hash=synthetic&type=recovery';
+  expect(await recoveryUserFromUrl(url)).toBeNull();
+  expect(await recoveryUserFromUrl(url)).toBe('user-a');
 });

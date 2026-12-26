@@ -1,4 +1,4 @@
-import { getOAuthProviders, getOAuthSignInUrl } from '@/api/auth';
+import { getOAuthProviders, getOAuthSignInUrl, updateRecoveredPassword } from '@/api/auth';
 import { supabase } from '@/lib/supabase';
 
 jest.mock('@/lib/env', () => ({
@@ -42,5 +42,43 @@ test('requests an explicit callback and controls browser navigation', async () =
   expect(supabase.auth.signInWithOAuth).toHaveBeenCalledWith({
     provider: 'google',
     options: { redirectTo: 'guardians://oauth-callback', skipBrowserRedirect: true },
+  });
+});
+
+test('password update pins the checked bearer and rejects unexpected account results', async () => {
+  globalThis.fetch = jest
+    .fn()
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ id: 'alice' }) })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ id: 'bob' }) });
+  await updateRecoveredPassword('alice', 'synthetic-token', 'fixture-password');
+  expect(fetch).toHaveBeenCalledWith(
+    'https://test.supabase.co/auth/v1/user',
+    expect.objectContaining({
+      method: 'PUT',
+      redirect: 'error',
+      headers: expect.objectContaining({
+        apikey: 'public-key',
+        Authorization: 'Bearer synthetic-token',
+      }),
+      body: JSON.stringify({ password: 'fixture-password' }),
+    }),
+  );
+  await expect(
+    updateRecoveredPassword('alice', 'synthetic-token', 'fixture-password'),
+  ).rejects.toThrow('unavailable');
+});
+
+test('password update errors expose only a code and status', async () => {
+  globalThis.fetch = jest.fn().mockResolvedValue({
+    ok: false,
+    status: 422,
+    json: async () => ({ error_code: 'same_password', message: 'sensitive service details' }),
+  });
+  await expect(
+    updateRecoveredPassword('alice', 'synthetic-token', 'fixture-password'),
+  ).rejects.toMatchObject({
+    status: 422,
+    code: 'same_password',
+    message: 'Password update unavailable',
   });
 });

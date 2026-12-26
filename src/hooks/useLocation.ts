@@ -1,5 +1,8 @@
 import * as Location from 'expo-location';
 import { useCallback, useRef, useState } from 'react';
+import { Platform } from 'react-native';
+
+import { withTimeout } from '@/lib/async';
 
 export interface Coords {
   lat: number;
@@ -7,6 +10,32 @@ export interface Coords {
 }
 
 type LocationStatus = 'idle' | 'loading' | 'granted' | 'denied' | 'unavailable';
+
+// Web's geolocation call both requests permission and reads a fix. Expo's
+// default web path requires the Permissions API, asks twice on first use and
+// accepts indefinitely cached positions, which can put a report in the wrong city.
+function webPosition(): Promise<Coords | null> {
+  return withTimeout(
+    new Promise<Coords | null>((resolve, reject) => {
+      const gps = globalThis.navigator?.geolocation;
+      if (!gps) {
+        reject(new Error('Location unavailable'));
+        return;
+      }
+      gps.getCurrentPosition(
+        ({ coords }) => resolve({ lat: coords.latitude, lng: coords.longitude }),
+        (error) => {
+          if (error.code === error.PERMISSION_DENIED) resolve(null);
+          else reject(new Error('Location unavailable'));
+        },
+        { maximumAge: 15_000, timeout: 12_000 },
+      );
+    }),
+    // The browser timeout excludes the wait for a permission decision.
+    30_000,
+    'Location request timed out',
+  );
+}
 
 /**
  * Exposes the device's foreground location via an explicit `request()` — the
@@ -32,17 +61,25 @@ export function useCurrentLocation() {
       setStatus('loading');
       setError(null);
       try {
-        const { status: perm } = await Location.requestForegroundPermissionsAsync();
-        setPermissionGranted(perm === 'granted');
-        if (perm !== 'granted') {
+        let next: Coords | null = null;
+        if (Platform.OS === 'web') {
+          next = await webPosition();
+          setPermissionGranted(next !== null);
+        } else {
+          const { status: perm } = await Location.requestForegroundPermissionsAsync();
+          setPermissionGranted(perm === 'granted');
+          if (perm === 'granted') {
+            const pos = await Location.getCurrentPositionAsync({
+              accuracy: Location.Accuracy.Balanced,
+            });
+            next = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          }
+        }
+        if (!next) {
           setCoords(null);
           setStatus('denied');
           return null;
         }
-        const pos = await Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.Balanced,
-        });
-        const next = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         setCoords(next);
         setStatus('granted');
         return next;

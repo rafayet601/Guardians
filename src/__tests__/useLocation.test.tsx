@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 import * as Location from 'expo-location';
+import { Platform } from 'react-native';
 import { act, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 
@@ -120,4 +121,69 @@ it('keeps permission and the last known position during a failed GPS refresh', a
   });
   expect(location.permissionGranted).toBe(false);
   expect(location.coords).toBeNull();
+});
+
+describe('web geolocation', () => {
+  const getCurrentPosition = jest.fn();
+  beforeEach(() => {
+    jest.replaceProperty(Platform, 'OS', 'web');
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: { getCurrentPosition },
+    });
+  });
+
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, 'geolocation');
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  });
+
+  it('requests one recent position without a separate Permissions API and clears it on denial', async () => {
+    getCurrentPosition.mockImplementationOnce((success) =>
+      success({ coords: { latitude: 20, longitude: 30 } }),
+    );
+    await act(async () => {
+      await location.request();
+    });
+    expect(location.coords).toEqual({ lat: 20, lng: 30 });
+    expect(getCurrentPosition).toHaveBeenCalledTimes(1);
+    expect(getCurrentPosition).toHaveBeenCalledWith(
+      expect.any(Function),
+      expect.any(Function),
+      expect.objectContaining({ maximumAge: 15000, timeout: 12000 }),
+    );
+    expect(permission).not.toHaveBeenCalled();
+    expect(position).not.toHaveBeenCalled();
+    getCurrentPosition.mockImplementationOnce((_, failure) =>
+      failure({ code: 1, PERMISSION_DENIED: 1 }),
+    );
+    await act(async () => {
+      await location.request();
+    });
+    expect(location.coords).toBeNull();
+    expect(location.status).toBe('denied');
+    expect(location.permissionGranted).toBe(false);
+  });
+
+  it('releases an unanswered permission request and ignores a late fix after retry', async () => {
+    jest.useFakeTimers();
+    await act(async () => {
+      const pending = location.request();
+      jest.advanceTimersByTime(30_000);
+      expect(await pending).toBeNull();
+    });
+    expect(location.status).toBe('unavailable');
+    getCurrentPosition.mockImplementationOnce((success) =>
+      success({ coords: { latitude: 20, longitude: 30 } }),
+    );
+    await act(async () => {
+      await location.request();
+    });
+    await act(async () => {
+      getCurrentPosition.mock.calls[0][0]({ coords: { latitude: 40, longitude: 50 } });
+    });
+    expect(location.coords).toEqual({ lat: 20, lng: 30 });
+    expect(location.status).toBe('granted');
+  });
 });
