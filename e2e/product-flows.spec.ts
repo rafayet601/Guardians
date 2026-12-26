@@ -225,12 +225,31 @@ test.describe('reporting a cat', () => {
     await expect(page).toHaveURL(new RegExp(`/sighting/${SIGHTING_ID}$`));
   });
 
-  test('offers safety guidance and a way to find the spot without GPS', async ({ page }) => {
-    await signIn(page);
+  test('pasted coordinates replace the GPS pin only after the reporter confirms them', async ({
+    page,
+  }) => {
+    const report = sighting({ reporter_id: ME, lat: 23.78, lng: 90.41 });
+    const { calls } = await signIn(page, {
+      sighting: report,
+      rpc: { create_sighting: () => ({ json: report }) },
+    });
     await page.goto('/report');
     await expect(page.getByText('Stay safe while you report')).toBeVisible();
-    await expect(page.getByLabel('Search for an address')).toBeVisible();
     await expect(page.getByText(/You can post without one/)).toBeVisible();
+    await expect.poll(() => pinInViewport(page), { timeout: 20_000 }).toBe(true);
+    const input = page.getByLabel('Latitude, longitude');
+    const post = page.getByRole('button', { name: 'Post sighting' });
+    await input.fill('23.78, 90.41');
+    await expect(post).toBeDisabled();
+    await page.getByRole('button', { name: 'Set location' }).click();
+    await expect(input).toHaveValue('');
+    await expect.poll(() => pinInViewport(page)).toBe(true);
+    await post.click();
+    await expect.poll(() => rpcCalls(calls, 'create_sighting').length).toBe(1);
+    expect(rpcCalls(calls, 'create_sighting')[0].body).toMatchObject({
+      p_lat: 23.78,
+      p_lng: 90.41,
+    });
   });
 });
 

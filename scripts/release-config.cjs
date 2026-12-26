@@ -53,6 +53,16 @@ function releaseErrors(env, platform) {
   ) {
     errors.push('EXPO_PUBLIC_SUPABASE_ANON_KEY must be a publishable key or legacy anon JWT.');
   }
+  // An empty value leaves intake paused. Only the approved window can be advertised.
+  if (
+    platform === 'web' &&
+    env.EXPO_PUBLIC_SCREENING_RETENTION_DAYS &&
+    env.EXPO_PUBLIC_SCREENING_RETENTION_DAYS !== '30'
+  ) {
+    errors.push(
+      'Leave EXPO_PUBLIC_SCREENING_RETENTION_DAYS unset until the 30-day cleanup is verified.',
+    );
+  }
   const sentryConfigured = ['EXPO_PUBLIC_SENTRY_DSN', 'SENTRY_ORG', 'SENTRY_PROJECT'].some(
     (key) => env[key],
   );

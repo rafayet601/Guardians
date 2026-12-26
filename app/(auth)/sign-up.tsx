@@ -10,7 +10,7 @@ import { AuthHeader } from '@/components/AuthHeader';
 import { OAuthButtons } from '@/components/OAuthButtons';
 import { Button, Input, Screen, Text } from '@/components/ui';
 import { notify } from '@/lib/dialog';
-import { getErrorMessage } from '@/lib/errors';
+import { authErrorMessage } from '@/lib/authErrors';
 import { handOffEmail } from '@/lib/signInHandoff';
 import { useAuth } from '@/providers/AuthProvider';
 import { colors, layout, motion, spacing } from '@/theme';
@@ -18,6 +18,7 @@ import { colors, layout, motion, spacing } from '@/theme';
 const schema = z.object({
   username: z
     .string()
+    .trim()
     .min(3, 'At least 3 characters')
     .max(30, 'Too long')
     .regex(/^[a-zA-Z0-9_]+$/, 'Letters, numbers and _ only'),
@@ -42,7 +43,7 @@ export default function SignUpScreen() {
   });
 
   const onSubmit = async (values: FormValues) => {
-    if (oauthPending) return;
+    if (isSubmitting || oauthPending) return;
     setFormError(null);
     try {
       const { needsConfirmation } = await signUp({
@@ -60,7 +61,7 @@ export default function SignUpScreen() {
       }
       // otherwise the root layout redirects into the app automatically
     } catch (e) {
-      setFormError(getErrorMessage(e, 'Could not create your account'));
+      setFormError(authErrorMessage(e, 'Could not create your account'));
     }
   };
 
@@ -158,6 +159,7 @@ export default function SignUpScreen() {
                   placeholder="••••••••"
                   secureTextEntry
                   autoComplete="new-password"
+                  onSubmitEditing={handleSubmit(onSubmit)}
                   value={value}
                   onChangeText={onChange}
                   onBlur={onBlur}
@@ -169,7 +171,7 @@ export default function SignUpScreen() {
           </Animated.View>
 
           {formError ? (
-            <Text variant="small" color={colors.danger}>
+            <Text accessibilityRole="alert" variant="small" color={colors.danger}>
               {formError}
             </Text>
           ) : null}

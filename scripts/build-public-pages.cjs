@@ -2,18 +2,8 @@
 // No app bundle, backend keys, credentials, external scripts or forms are emitted.
 const { readFileSync, writeFileSync, mkdirSync, copyFileSync } = require('node:fs');
 const { join } = require('node:path');
-const ts = require('typescript');
-const vm = require('node:vm');
 const headers = require('./web-headers.cjs');
-
-function constants(path, globals = {}) {
-  const code = ts.transpileModule(readFileSync(path, 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS },
-  }).outputText;
-  const exports = {};
-  vm.runInNewContext(code, { exports, ...globals }, { timeout: 1000 });
-  return exports;
-}
+const { constants } = require('./read-web-constants.cjs');
 const { colors, spacing, radius, layout } = constants('src/theme/index.ts');
 const { supportEmail, supportMailto } = constants('src/constants/support.ts');
 const { SCREENING_POLICY } = constants('src/constants/screening.ts', {

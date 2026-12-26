@@ -8,9 +8,9 @@ import { z } from 'zod';
 
 import { Button, Input, Screen, Text } from '@/components/ui';
 import { notify } from '@/lib/dialog';
-import { getErrorMessage } from '@/lib/errors';
+import { authErrorMessage } from '@/lib/authErrors';
 import { useAuth } from '@/providers/AuthProvider';
-import { colors, motion, spacing } from '@/theme';
+import { colors, layout, motion, spacing } from '@/theme';
 
 const schema = z.object({ email: z.string().trim().email('Enter a valid email') });
 type FormValues = z.infer<typeof schema>;
@@ -27,6 +27,7 @@ export default function ForgotPasswordScreen() {
   } = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: { email: '' } });
 
   const onSubmit = async (values: FormValues) => {
+    if (isSubmitting) return;
     setFormError(null);
     try {
       await resetPassword(values.email);
@@ -34,14 +35,14 @@ export default function ForgotPasswordScreen() {
         'Check your email',
         'If an account exists for that address, we sent a link to reset your password. Open it in this same browser or app.',
       );
-      router.back();
+      router.replace('/sign-in');
     } catch (e) {
-      setFormError(getErrorMessage(e, 'Could not send the reset email'));
+      setFormError(authErrorMessage(e, 'Could not send the reset email'));
     }
   };
 
   return (
-    <Screen scroll>
+    <Screen scroll contentContainerStyle={styles.page}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Animated.View
           entering={
@@ -81,6 +82,7 @@ export default function ForgotPasswordScreen() {
                 autoCapitalize="none"
                 keyboardType="email-address"
                 autoComplete="email"
+                onSubmitEditing={handleSubmit(onSubmit)}
                 value={value}
                 onChangeText={onChange}
                 onBlur={onBlur}
@@ -91,7 +93,12 @@ export default function ForgotPasswordScreen() {
         </Animated.View>
 
         {formError ? (
-          <Text variant="small" color={colors.danger} style={styles.formError}>
+          <Text
+            accessibilityRole="alert"
+            variant="small"
+            color={colors.danger}
+            style={styles.formError}
+          >
             {formError}
           </Text>
         ) : null}
@@ -127,7 +134,7 @@ export default function ForgotPasswordScreen() {
           }
         >
           <Pressable
-            onPress={() => router.back()}
+            onPress={() => router.replace('/sign-in')}
             style={styles.switch}
             hitSlop={8}
             accessibilityRole="link"
@@ -147,6 +154,12 @@ export default function ForgotPasswordScreen() {
 }
 
 const styles = StyleSheet.create({
+  page: {
+    width: '100%',
+    maxWidth: layout.formMax,
+    alignSelf: 'center',
+    paddingHorizontal: spacing.xl,
+  },
   header: { alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.xxl },
   logo: { fontSize: 56 },
   sub: { maxWidth: 300 },

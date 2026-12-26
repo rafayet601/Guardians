@@ -123,6 +123,16 @@ export default function WelcomeScreen() {
           </Text>
           <View style={styles.legal}>
             <PressableScale
+              onPress={() => router.push('/support')}
+              accessibilityRole="link"
+              accessibilityLabel="Support"
+              style={styles.legalLink}
+            >
+              <Text variant="smallStrong" muted>
+                Support
+              </Text>
+            </PressableScale>
+            <PressableScale
               onPress={() => router.push('/privacy')}
               accessibilityRole="link"
               accessibilityLabel="Privacy Policy"
@@ -223,12 +233,13 @@ const styles = StyleSheet.create({
   actions: { gap: spacing.md },
   footer: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingVertical: spacing.lg,
     marginTop: spacing.lg,
     gap: spacing.sm,
   },
-  legal: { flexDirection: 'row', gap: spacing.lg },
+  legal: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.lg },
   legalLink: { minHeight: layout.touchTarget, justifyContent: 'center' },
 });

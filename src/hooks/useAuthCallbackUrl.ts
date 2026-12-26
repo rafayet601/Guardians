@@ -1,5 +1,5 @@
 import * as Linking from 'expo-linking';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
@@ -90,11 +90,16 @@ export function scrubAuthCallbackUrl(processedUrl?: string | null): void {
       fragment.delete(key);
     }
     url.hash = fragment.toString();
-    window.history.replaceState(
-      window.history.state,
-      '',
-      `${url.pathname}${url.search}${url.hash}`,
-    );
+    const clean = `${url.pathname}${url.search}${url.hash}`;
+    if (clean === window.location.pathname + window.location.search + window.location.hash) return;
+    window.history.replaceState(window.history.state, '', clean);
+    // Expo can rewrite the browser URL when a sign-in changes the navigator's
+    // protected screens. Clear consumed credentials from its route state too.
+    router.setParams({
+      ...Object.fromEntries(AUTH_PARAMS.map((key) => [key, undefined])),
+      // Expo serializes an undefined fragment as the literal "#undefined".
+      '#': url.hash.slice(1),
+    });
   } catch {
     // An unavailable browser history API must not invalidate an established session.
   }

@@ -232,3 +232,32 @@ describe('web Marker — dragging (stage 2)', () => {
     expect(second).toHaveBeenCalledTimes(1);
   });
 });
+
+it('wraps taps and drags to valid report longitudes across the date line', () => {
+  const maps = jest.spyOn(L, 'map');
+  const markers = jest.spyOn(L, 'marker');
+  const onPress = jest.fn();
+  const onDragEnd = jest.fn();
+  act(() => {
+    root.render(
+      <MapView initialRegion={REGION} onPress={onPress}>
+        <Marker coordinate={SF} draggable onDragEnd={onDragEnd} />
+      </MapView>,
+    );
+  });
+  const map = maps.mock.results[0].value as L.Map;
+  const marker = markers.mock.results[0].value as L.Marker;
+  act(() => {
+    map.fire('click', { latlng: L.latLng(21, 200) });
+    marker.setLatLng([30, -200]);
+    marker.fire('dragend');
+  });
+  expect(onPress.mock.calls[0][0].nativeEvent.coordinate).toEqual({
+    latitude: 21,
+    longitude: -160,
+  });
+  expect(onDragEnd.mock.calls[0][0].nativeEvent.coordinate).toEqual({
+    latitude: 30,
+    longitude: 160,
+  });
+});

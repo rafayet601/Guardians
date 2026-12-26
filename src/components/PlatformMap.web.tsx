@@ -77,7 +77,7 @@ function applyRegion(map: L.Map, region: Region, animate: boolean, durationMs: n
 }
 
 function readRegion(map: L.Map): Region {
-  const c = map.getCenter();
+  const c = map.getCenter().wrap();
   const size = map.getSize();
   return regionFromCenterZoom(c.lat, c.lng, map.getZoom(), size.x || 390, size.y || 780);
 }
@@ -121,6 +121,8 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
     const host = hostRef.current;
     if (!host || mapRef.current) return;
     const m = L.map(host, {
+      // Keep the visible pins on the same world copy when panning past 180°.
+      worldCopyJump: true,
       zoomControl: interactive,
       dragging: interactive,
       scrollWheelZoom: interactive,
@@ -143,8 +145,11 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
     );
 
     m.on('click', (e: L.LeafletMouseEvent) => {
+      // Leaflet repeats the world horizontally. Draft and database coordinates
+      // must remain in [-180, 180] even on a repeated copy.
+      const point = e.latlng.wrap();
       onPressRef.current?.({
-        nativeEvent: { coordinate: { latitude: e.latlng.lat, longitude: e.latlng.lng } },
+        nativeEvent: { coordinate: { latitude: point.lat, longitude: point.lng } },
       });
     });
     m.on('moveend', () => onRegionRef.current?.(readRegion(m)));
@@ -269,7 +274,7 @@ export function Marker(props: {
     });
 
     const emit = (cb?: (e: MapPressEvent) => void) => {
-      const ll = marker.getLatLng();
+      const ll = marker.getLatLng().wrap();
       cb?.({ nativeEvent: { coordinate: { latitude: ll.lat, longitude: ll.lng } } });
     };
     marker.on('dragstart', () => emit(onDragStartRef.current));

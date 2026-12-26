@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { AuthHeader } from '@/components/AuthHeader';
 import { OAuthButtons } from '@/components/OAuthButtons';
 import { Button, Input, Screen, Text } from '@/components/ui';
-import { getErrorMessage } from '@/lib/errors';
+import { authErrorMessage } from '@/lib/authErrors';
 import { clearHandedOffEmail, peekHandedOffEmail } from '@/lib/signInHandoff';
 import { useAuth } from '@/providers/AuthProvider';
 import { colors, layout, motion, spacing } from '@/theme';
@@ -43,13 +43,14 @@ export default function SignInScreen() {
   });
 
   const onSubmit = async (values: FormValues) => {
-    if (oauthPending || resending) return;
+    if (isSubmitting || oauthPending || resending) return;
+    setConfirmationMessage(null);
     setFormError(null);
     try {
       await signIn(values.email.trim(), values.password);
       // root layout redirects to the app on session change
     } catch (e) {
-      setFormError(getErrorMessage(e, 'Could not sign in'));
+      setFormError(authErrorMessage(e, 'Could not sign in'));
     }
   };
 
@@ -123,6 +124,7 @@ export default function SignInScreen() {
                   placeholder="••••••••"
                   secureTextEntry
                   autoComplete="current-password"
+                  onSubmitEditing={handleSubmit(onSubmit)}
                   value={value}
                   onChangeText={onChange}
                   onBlur={onBlur}
@@ -133,7 +135,7 @@ export default function SignInScreen() {
           </Animated.View>
 
           {formError ? (
-            <Text variant="small" color={colors.danger}>
+            <Text accessibilityRole="alert" variant="small" color={colors.danger}>
               {formError}
             </Text>
           ) : null}
@@ -166,6 +168,7 @@ export default function SignInScreen() {
           loading={resending}
           disabled={isSubmitting || oauthPending || resending}
           onPress={async () => {
+            setConfirmationMessage(null);
             const email = z.string().trim().email().safeParse(getValues('email'));
             if (!email.success) {
               setFormError('Enter your email above to request a confirmation link.');
@@ -173,7 +176,6 @@ export default function SignInScreen() {
             }
             setResending(true);
             setFormError(null);
-            setConfirmationMessage(null);
             try {
               await resendConfirmation(email.data);
               setConfirmationMessage(
@@ -181,7 +183,7 @@ export default function SignInScreen() {
               );
             } catch (e) {
               setFormError(
-                getErrorMessage(e, 'Could not resend the email. Please try again later.'),
+                authErrorMessage(e, 'Could not resend the email. Please try again later.'),
               );
             } finally {
               setResending(false);

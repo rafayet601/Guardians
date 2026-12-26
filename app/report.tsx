@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
-import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
@@ -28,6 +27,12 @@ import { AI_FEATURES } from '@/constants/ai';
 import { TEMPERAMENT_META } from '@/constants/status';
 import { withTimeout } from '@/lib/async';
 import { confirmAsync, notify } from '@/lib/dialog';
+import {
+  coordinateHint,
+  coordinatePlaceholder,
+  readLocationPermission,
+  resolveMapPlace,
+} from '@/lib/mapLocation';
 import { getErrorMessage } from '@/lib/errors';
 import { hasPrimerBeenShown, markPrimerShown, trackPermissionResult } from '@/lib/permissions';
 import { useAiAutofill } from '@/hooks/useAiAutofill';
@@ -75,7 +80,11 @@ function ReportForm() {
     clear: clearDraft,
   } = useReportDraft(user?.id);
   const { marker, title, description, color, temperament, isInjured, needsUrgent } = draft;
-  const setMarker = (value: LatLng | null) => setDraft((d) => ({ ...d, marker: value }));
+  const pinRevision = useRef(0);
+  const setMarker = (value: LatLng) => {
+    pinRevision.current++;
+    setDraft((d) => ({ ...d, marker: value }));
+  };
   const setTitle = (value: string) => setDraft((d) => ({ ...d, title: value }));
   const setDescription = (value: string) => setDraft((d) => ({ ...d, description: value }));
   const setColor = (value: string) => setDraft((d) => ({ ...d, color: value }));
@@ -91,6 +100,7 @@ function ReportForm() {
   const [uploadFailed, setUploadFailed] = useState(false);
   const [placeQuery, setPlaceQuery] = useState('');
   const [searchingPlace, setSearchingPlace] = useState(false);
+  const pendingCoordinates = Platform.OS === 'web' && placeQuery.trim().length > 0;
   const submitLock = useRef(false);
   const uploadedPhotos = useRef(new Map<string, string>());
   const busy = submitting || discarding || picker.picking || autofill.isPending || !ready;
@@ -123,7 +133,8 @@ function ReportForm() {
   // `coords` changes: a pin the user placed, cleared or restored must not snap
   // back or move under them.
   useEffect(() => {
-    if (ready && coords && !marker) placePin({ latitude: coords.lat, longitude: coords.lng });
+    if (ready && coords && !marker && pinRevision.current === 0)
+      placePin({ latitude: coords.lat, longitude: coords.lng });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coords, ready]);
 
@@ -133,14 +144,14 @@ function ReportForm() {
   useEffect(() => {
     let active = true;
     (async () => {
-      const perm = await Location.getForegroundPermissionsAsync();
+      const perm = await readLocationPermission();
       if (!active) return;
-      if (perm.granted || !perm.canAskAgain) {
+      if (perm.granted) {
         void request();
         return;
       }
       const shown = await hasPrimerBeenShown('location');
-      if (active && !shown) setLocationPrimerVisible(true);
+      if (active && !shown && perm.canAskAgain) setLocationPrimerVisible(true);
     })().catch(() => {
       // Location lookup is optional: manual map placement remains available.
     });
@@ -210,7 +221,7 @@ function ReportForm() {
   const urgentEffective = needsUrgent || isInjured;
 
   const submit = async ({ skipPhotos = false }: { skipPhotos?: boolean } = {}) => {
-    if (submitLock.current || busy) return;
+    if (submitLock.current || busy || pendingCoordinates) return;
     if (!marker) {
       notify('Location required', 'Tap the map to mark where you saw the cat.');
       return;
@@ -320,9 +331,14 @@ function ReportForm() {
     if (!q || searchingPlace) return;
     setSearchingPlace(true);
     try {
-      const results = await Location.geocodeAsync(q);
-      if (results[0]) {
-        placePin({ latitude: results[0].latitude, longitude: results[0].longitude }, 400);
+      const result = await resolveMapPlace(q);
+      if (!result && Platform.OS === 'web') {
+        notify('Check the coordinates', coordinateHint);
+        return;
+      }
+      if (result) {
+        placePin({ latitude: result.latitude, longitude: result.longitude }, 400);
+        if (Platform.OS === 'web') setPlaceQuery('');
       } else {
         notify('Place not found', 'Try a more specific address, or tap the map to place the pin.');
       }
@@ -337,12 +353,13 @@ function ReportForm() {
   };
 
   const snapToMyLocation = async () => {
-    if (coords) {
+    if (coords && Platform.OS !== 'web') {
       placePin({ latitude: coords.lat, longitude: coords.lng });
       return;
     }
+    const revision = pinRevision.current;
     try {
-      const perm = await Location.getForegroundPermissionsAsync();
+      const perm = await readLocationPermission();
       if (!perm.granted && perm.canAskAgain && !(await hasPrimerBeenShown('location'))) {
         setLocationPrimerVisible(true);
         return;
@@ -351,22 +368,28 @@ function ReportForm() {
         notify(
           'Location access is off',
           Platform.OS === 'web'
-            ? 'Allow location for this site in your browser settings, or search for the address above.'
+            ? 'Allow location in your browser settings, tap the map or paste coordinates.'
             : 'Turn on location for Guardians in your device settings, or search for the address above.',
         );
         return;
       }
       const next = await request();
+      // A click, drag or pasted point wins over a late GPS reply.
+      if (pinRevision.current !== revision) return;
       if (next) placePin({ latitude: next.lat, longitude: next.lng });
       else
         notify(
           'Location unavailable',
-          'Search for the address above, or tap the map to place the pin.',
+          Platform.OS === 'web'
+            ? 'Tap the map to place the pin or paste coordinates.'
+            : 'Search for the address above, or tap the map to place the pin.',
         );
     } catch {
       notify(
         'Location unavailable',
-        'Search for the address above, or tap the map to place the pin.',
+        Platform.OS === 'web'
+          ? 'Tap the map to place the pin or paste coordinates.'
+          : 'Search for the address above, or tap the map to place the pin.',
       );
     }
   };
@@ -383,7 +406,9 @@ function ReportForm() {
     setDiscarding(true);
     try {
       await clearDraft();
+      pinRevision.current++;
       setPhotos([]);
+      setPlaceQuery('');
       uploadedPhotos.current.clear();
       setAutofilled(false);
       setSubmissionError(null);
@@ -532,14 +557,18 @@ function ReportForm() {
             <Animated.View entering={entrance(1)} style={styles.section}>
               <Text variant="subheading">Where did you see it?</Text>
               <Text variant="small" muted>
-                Tap or drag the pin to mark the exact spot, or search for an address.
+                {Platform.OS === 'web'
+                  ? 'Tap the map or drag the pin. You can also paste coordinates from a map app and choose Set location.'
+                  : 'Tap or drag the pin to mark the exact spot, or search for an address.'}
               </Text>
               <MapSearchBar
                 value={placeQuery}
                 onChangeText={setPlaceQuery}
                 onSubmit={searchPlace}
                 submitting={searchingPlace}
-                placeholder="Search for an address"
+                placeholder={
+                  Platform.OS === 'web' ? coordinatePlaceholder : 'Search for an address'
+                }
               />
               <View style={styles.mapWrap}>
                 <MapView
@@ -660,9 +689,14 @@ function ReportForm() {
                 {submissionStep}
               </Text>
             ) : null}
+            {pendingCoordinates ? (
+              <Text variant="small" color={colors.danger} accessibilityRole="alert">
+                Set or clear the coordinates before posting.
+              </Text>
+            ) : null}
             <Button
               title={submissionError ? 'Try posting again' : 'Post sighting'}
-              disabled={busy || !user}
+              disabled={busy || !user || pendingCoordinates}
               size="lg"
               fullWidth
               loading={submitting}
@@ -674,7 +708,7 @@ function ReportForm() {
                 title="Post without photos"
                 variant="outline"
                 fullWidth
-                disabled={busy || !user}
+                disabled={busy || !user || pendingCoordinates}
                 onPress={() => void submit({ skipPhotos: true })}
                 style={styles.skipPhotos}
               />

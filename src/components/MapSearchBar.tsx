@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { PressableScale } from '@/components/PressableScale';
 import { colors, radius, shadow, spacing, typography } from '@/theme';
@@ -47,6 +47,17 @@ export function MapSearchBar({
         accessibilityRole="search"
         accessibilityLabel={placeholder}
       />
+      {Platform.OS === 'web' && onSubmit && value.trim().length > 0 ? (
+        <PressableScale
+          onPress={onSubmit}
+          hitSlop={10}
+          disabled={submitting}
+          accessibilityRole="button"
+          accessibilityLabel="Set location"
+        >
+          <Text style={styles.setLocation}>Set location</Text>
+        </PressableScale>
+      ) : null}
       {onFilterPress ? (
         <PressableScale
           onPress={onFilterPress}
@@ -75,9 +86,11 @@ const styles = StyleSheet.create({
     ...shadow.card,
   },
   barFocused: { borderColor: colors.primary },
+  setLocation: { ...typography.smallStrong, color: colors.primary },
   input: {
     flex: 1,
     ...typography.body,
+    minWidth: 0,
     color: colors.text,
     paddingVertical: 0,
   },

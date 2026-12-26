@@ -10,13 +10,14 @@ import { SpaceMono_700Bold } from '@expo-google-fonts/space-mono/700Bold';
 import { useQueryClient } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
 import * as Notifications from 'expo-notifications';
-import { Stack, useRouter, useSegments } from 'expo-router';
+import { Link, Stack, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { PermissionPrimer } from '@/components/PermissionPrimer';
+import { Loading, Text } from '@/components/ui';
 import { Platform } from 'react-native';
 import { notify } from '@/lib/dialog';
 import { getErrorMessage } from '@/lib/errors';
@@ -40,9 +41,23 @@ import { colors } from '@/theme';
 SplashScreen.preventAutoHideAsync().catch(() => {});
 initObservability();
 
+// Remember only a canonical report identifier for this page load. An arbitrary
+// return URL, callback query string or previous user's navigation is never saved.
+function initialReportId() {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return null;
+  return (
+    /^\/sighting\/([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\/?$/i.exec(
+      window.location.pathname,
+    )?.[1] ?? null
+  );
+}
+
 function RootNavigator() {
   const { session, initializing } = useAuth();
   const userId = session?.user.id;
+  const [initialReport] = useState(initialReportId);
+  const resumeReport = useRef(initialReport);
+  const canAccessApp = Platform.OS !== 'web' || (!!session && env.isConfigured);
   const segments = useSegments();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -71,6 +86,8 @@ function RootNavigator() {
     SplashScreen.hideAsync().catch(() => {});
 
     const root = segments[0];
+    const report = resumeReport.current;
+    if (session) resumeReport.current = null;
 
     // Legal pages must remain public, including before backend setup.
     if (root === 'privacy' || root === 'terms' || root === 'support' || root === 'delete-account')
@@ -90,7 +107,8 @@ function RootNavigator() {
     if (!session && !inAuthFlow) {
       router.replace('/welcome');
     } else if (session && inAuthFlow) {
-      router.replace('/');
+      if (report) router.replace({ pathname: '/sighting/[id]', params: { id: report } });
+      else router.replace('/');
     }
   }, [session, initializing, segments, router, fontsReady]);
 
@@ -206,6 +224,8 @@ function RootNavigator() {
   }, [router, queryClient, initializing, session, fontsReady]);
 
   // Hold the splash screen until fonts are ready so text doesn't flash unstyled.
+  if (Platform.OS === 'web' && (!fontsReady || initializing))
+    return <Loading label="Opening Guardians…" />;
   if (!fontsReady) return null;
 
   return (
@@ -213,29 +233,46 @@ function RootNavigator() {
       <Stack
         screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}
       >
-        <Stack.Screen name="report" options={{ presentation: 'modal' }} />
-        <Stack.Screen
-          name="sighting/[id]"
-          options={{
-            headerShown: true,
-            headerTitle: '',
-            headerTransparent: true,
-            headerTintColor: colors.primary,
-            headerBackTitle: 'Back',
-          }}
-        />
-        <Stack.Screen
-          name="settings"
-          options={{ headerShown: true, title: 'Settings', headerTintColor: colors.primary }}
-        />
-        <Stack.Screen
-          name="adopt/screening"
-          options={{
-            headerShown: true,
-            title: 'Background check',
-            headerTintColor: colors.primary,
-          }}
-        />
+        <Stack.Protected guard={canAccessApp}>
+          <Stack.Screen name="(tabs)" />
+        </Stack.Protected>
+        <Stack.Screen name="(auth)" />
+        <Stack.Protected guard={canAccessApp}>
+          <Stack.Screen name="report" options={{ presentation: 'modal' }} />
+          <Stack.Screen
+            name="sighting/[id]"
+            options={{
+              headerShown: true,
+              headerTitle: '',
+              headerTransparent: true,
+              headerTintColor: colors.primary,
+              headerBackTitle: 'Back',
+              ...(Platform.OS === 'web' && !router.canGoBack()
+                ? {
+                    headerLeft: () => (
+                      <Link href="/" replace asChild>
+                        <Text variant="smallStrong" color={colors.primary}>
+                          Home
+                        </Text>
+                      </Link>
+                    ),
+                  }
+                : {}),
+            }}
+          />
+          <Stack.Screen
+            name="settings"
+            options={{ headerShown: true, title: 'Settings', headerTintColor: colors.primary }}
+          />
+          <Stack.Screen
+            name="adopt/screening"
+            options={{
+              headerShown: true,
+              title: 'Background check',
+              headerTintColor: colors.primary,
+            }}
+          />
+        </Stack.Protected>
         <Stack.Screen
           name="privacy"
           options={{ headerShown: true, title: 'Privacy Policy', headerTintColor: colors.primary }}
@@ -260,36 +297,39 @@ function RootNavigator() {
             headerTintColor: colors.primary,
           }}
         />
-        <Stack.Screen
-          name="moderation"
-          options={{ headerShown: true, title: 'Moderation', headerTintColor: colors.primary }}
-        />
-        <Stack.Screen
-          name="inbox"
-          options={{ headerShown: true, title: 'Inbox', headerTintColor: colors.primary }}
-        />
-        <Stack.Screen
-          name="alert-settings"
-          options={{ headerShown: true, title: 'Alerts', headerTintColor: colors.primary }}
-        />
-        <Stack.Screen
-          name="blocked-users"
-          options={{ headerShown: true, title: 'Blocked users', headerTintColor: colors.primary }}
-        />
-        <Stack.Screen
-          name="rewards/[id]"
-          options={{
-            headerShown: true,
-            headerTitle: '',
-            headerTransparent: true,
-            headerTintColor: colors.primary,
-            headerBackTitle: 'Back',
-          }}
-        />
-        <Stack.Screen
-          name="rewards/redemptions"
-          options={{ headerShown: true, title: 'My rewards', headerTintColor: colors.primary }}
-        />
+        <Stack.Protected guard={canAccessApp}>
+          <Stack.Screen name="lost-cat" />
+          <Stack.Screen
+            name="moderation"
+            options={{ headerShown: true, title: 'Moderation', headerTintColor: colors.primary }}
+          />
+          <Stack.Screen
+            name="inbox"
+            options={{ headerShown: true, title: 'Inbox', headerTintColor: colors.primary }}
+          />
+          <Stack.Screen
+            name="alert-settings"
+            options={{ headerShown: true, title: 'Alerts', headerTintColor: colors.primary }}
+          />
+          <Stack.Screen
+            name="blocked-users"
+            options={{ headerShown: true, title: 'Blocked users', headerTintColor: colors.primary }}
+          />
+          <Stack.Screen
+            name="rewards/[id]"
+            options={{
+              headerShown: true,
+              headerTitle: '',
+              headerTransparent: true,
+              headerTintColor: colors.primary,
+              headerBackTitle: 'Back',
+            }}
+          />
+          <Stack.Screen
+            name="rewards/redemptions"
+            options={{ headerShown: true, title: 'My rewards', headerTintColor: colors.primary }}
+          />
+        </Stack.Protected>
       </Stack>
 
       {/* One-time notifications primer — push is opt-in (P1-1) */}
